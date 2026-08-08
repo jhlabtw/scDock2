@@ -20,9 +20,16 @@ jobs:
 
       - name: Run smoke test (toy dataset, CPU-only config)
         run: |
+          # scdock2:ci's ENTRYPOINT is already `python3 -m scdock2.cli`
+          # (see Dockerfile), so only the CLI's own args go here — passing
+          # `python -m scdock2.cli` again duplicates the entrypoint and
+          # argparse chokes on the leftover tokens.
           docker run --rm -v ${{ github.workspace }}/examples/toy_dataset:/data \
             scdock2:ci \
-            python -m scdock2.cli --config configs/example_config.yaml --dry-run
+            --config configs/example_config.yaml --dry-run
 
       - name: Run unit tests inside image
-        run: docker run --rm scdock2:ci pytest tests/ -m "not gpu"
+        run: |
+          # Same entrypoint issue: override it to run pytest instead of
+          # appending "pytest tests/ ..." after `python3 -m scdock2.cli`.
+          docker run --rm --entrypoint pytest scdock2:ci tests/ -m "not gpu"
