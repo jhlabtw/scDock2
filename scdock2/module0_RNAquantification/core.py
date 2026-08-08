@@ -205,7 +205,7 @@ def concat_samples(sample_adatas: dict[str, Any]) -> Any:
     return ad.concat(sample_adatas, label="sample", index_unique="-")
 
 
-def run(config: dict[str, Any]) -> Any:
+def quantifyRNA(config: dict[str, Any]) -> Any:
     """Module0 entry point called by `pipeline.py`.
 
     Expected `config` (the `module0` section of the pipeline config):

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from scdock2.module2_xxx import core
-from scdock2.module2_xxx import run_pipeline as rp
+from scdock2.module2_RNAvelocity import core
+from scdock2.module2_RNAvelocity import run_pipeline as rp
 
 
 def test_run_full_pipeline_chains_three_steps_in_order(tmp_path, monkeypatch):

@@ -6,6 +6,6 @@ entry point here so `pipeline.py` doesn't need to know the internal
 file layout.
 """
 
-from .core import run
+from .core import quantifyRNA
 
-__all__ = ["run"]
+__all__ = ["quantifyRNA"]

@@ -6,7 +6,7 @@ scanpy calls rather than mocking scanpy itself.
 import numpy as np
 from anndata import AnnData
 
-from scdock2.module1_xxx import core
+from scdock2.module1_scRNAanalysis import core
 
 
 def _toy_adata(n_obs=50, n_vars=20) -> AnnData:

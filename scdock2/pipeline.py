@@ -18,10 +18,10 @@ import logging
 from typing import Any
 
 from scdock2.config import Config
-from scdock2.module0_xxx import run as run_module0
-from scdock2.module1_xxx import run as run_module1
-from scdock2.module2_xxx import run as run_module2
-from scdock2.module3_xxx import run as run_module3
+from scdock2.module0_RNAquantification import quantifyRNA as run_module0
+from scdock2.module1_scRNAanalysis import run as run_module1
+from scdock2.module2_RNAvelocity import run as run_module2
+from scdock2.module3_Docking import run as run_module3
 from scdock2.utils.io import ensure_dir
 
 logger = logging.getLogger(__name__)

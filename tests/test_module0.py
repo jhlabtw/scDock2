@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from scdock2.module0_xxx import core
+from scdock2.module0_RNAquantification import core
 
 
 def test_p_expands_user_home():
@@ -116,4 +116,4 @@ def test_find_h5ad_output_raises_when_missing(tmp_path):
 
 def test_run_requires_reference_key():
     with pytest.raises(KeyError):
-        core.run({})
+        core.quantifyRNA({})

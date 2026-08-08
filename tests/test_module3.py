@@ -7,7 +7,7 @@ engine) — mocked here so these tests validate orchestration, not any
 real docking math.
 """
 
-from scdock2.module3_xxx import core
+from scdock2.module3_Docking import core
 
 
 def test_map_genes_to_structures_not_implemented_yet():
