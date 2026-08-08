@@ -1,0 +1,40 @@
+# Mirrors /media/data1/PhD/ChingYaLin/NVIDIA_scDock2/Env_yml_files/20260717_regvelo_flashscenic_env.yml
+# (name kept as `scdock2` to match this repo). On top of the source env:
+#   - pyyaml       — scdock2/config.py needs this to read configs/*.yaml
+#   - kb-python     — module0's `kb ref`/`kb count` CLI calls (fastq -> h5ad)
+#   - torch/scvi-tools/cellrank/mygene — module2's GRNinference.py /
+#     processDataAddGRN.py / RegVelo_analysis.py scripts
+#   - pytest/pytest-mock — this repo's test suite
+name: scdock2
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.10.16 # RegVelo 與 scVelo 通常在 Python 3.9 或 3.10 下運行最穩定
+  - pip
+  - ipykernel # 讓 Jupyter 能夠識別此環境的核心
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - seaborn
+  - scikit-learn
+  - scanpy # 單細胞分析核心套件
+  - anndata
+  - pyarrow
+  - pyyaml
+  - pytest
+  - pip:
+      - scvelo # 速率分析基礎套件
+      - regvelo # 目標套件
+      - fastparquet
+      - igraph
+      - leidenalg
+      - flashscenic
+      - kb-python # module0: kb ref / kb count (fastq -> spliced/unspliced h5ad)
+      - torch # module2: RegVelo_analysis.py (REGVELOVI is a torch/scvi-tools model)
+      - scvi-tools # module2: RegVelo_analysis.py
+      - cellrank # module2: RegVelo_analysis.py
+      - mygene # module2: GRNinference.py (Ensembl ID -> gene symbol)
+      - pytest-mock

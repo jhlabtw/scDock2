@@ -1,0 +1,28 @@
+# CI: build the docker image and run a smoke test against the toy dataset.
+# Keep this fast — heavy GPU docking should NOT run here, only a CPU-safe
+# sanity check that the pipeline wires together and exits 0.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build docker image
+        run: docker build -t scdock2:ci .
+
+      - name: Run smoke test (toy dataset, CPU-only config)
+        run: |
+          docker run --rm -v ${{ github.workspace }}/examples/toy_dataset:/data \
+            scdock2:ci \
+            python -m scdock2.cli --config configs/example_config.yaml --dry-run
+
+      - name: Run unit tests inside image
+        run: docker run --rm scdock2:ci pytest tests/ -m "not gpu"

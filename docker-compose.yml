@@ -1,0 +1,19 @@
+# Optional convenience wrapper around `docker run` for local development:
+# mounts data/config/output dirs from the host so you don't rebuild the
+# image every time an input or config changes.
+services:
+  scdock2:
+    build: .
+    image: scdock2:latest
+    volumes:
+      - ./examples/toy_dataset:/data
+      - ./configs:/app/configs
+      - ./outputs:/app/outputs
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command: ["--config", "configs/example_config.yaml"]

@@ -1,0 +1,29 @@
+# Pip mirror of environment.yml, kept in sync so the Docker image (which
+# installs via this file) and the local conda env have the same package
+# set. Source of truth for the scientific stack:
+# /media/data1/PhD/ChingYaLin/NVIDIA_scDock2/Env_yml_files/20260717_regvelo_flashscenic_env.yml
+numpy
+scipy
+pandas
+matplotlib
+seaborn
+scikit-learn
+scanpy # 單細胞分析核心套件
+anndata
+pyarrow
+pyyaml # scdock2/config.py reads configs/*.yaml with this
+scvelo # 速率分析基礎套件
+regvelo # 目標套件
+fastparquet
+igraph
+leidenalg
+flashscenic
+kb-python # module0: `kb ref` / `kb count` CLI (fastq -> spliced/unspliced h5ad)
+torch # module2: RegVelo_analysis.py (REGVELOVI is a torch/scvi-tools model)
+scvi-tools # module2: RegVelo_analysis.py
+cellrank # module2: RegVelo_analysis.py
+mygene # module2: GRNinference.py (Ensembl ID -> gene symbol)
+
+# testing (not part of the source env, needed for this repo's test suite)
+pytest>=8.0
+pytest-mock>=3.14

@@ -1,0 +1,210 @@
+#!/usr/bin/env python
+"""Chain GRNinference.py -> processDataAddGRN.py -> RegVelo_analysis.py into one pipeline.
+
+Each step is run as a separate subprocess (they pull in heavy/partially
+conflicting stacks such as flashscenic, regvelo and scvi, so keeping them in
+separate processes avoids import side effects between steps). Output of each
+step is wired into the next step's input automatically, and the wall-clock
+time of every step (plus the total) is reported at the end.
+
+The step-chaining logic lives in `run_full_pipeline()`, which is also what
+`scdock2.module2_xxx.core.run()` calls — this file only adds the CLI
+(`main()`) on top, so there is exactly one place that knows how the three
+scripts wire together.
+
+Example:
+    python run_pipeline.py \\
+        --adata raw_data.h5ad \\
+        --tf_list_path tf_list.txt \\
+        --feathers_path db1.feather db2.feather \\
+        --motif_path motifs.tbl \\
+        --species human \\
+        --output_dir results/run1
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+import time
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+GRN_INFERENCE_SCRIPT = os.path.join(SCRIPT_DIR, "GRNinference.py")
+PROCESS_DATA_SCRIPT = os.path.join(SCRIPT_DIR, "processDataAddGRN.py")
+REGVELO_ANALYSIS_SCRIPT = os.path.join(SCRIPT_DIR, "RegVelo_analysis.py")
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Run GRNinference -> processDataAddGRN -> RegVelo_analysis as one pipeline."
+    )
+    parser.add_argument("--adata", required=True, help="Path to raw input .h5ad file")
+    parser.add_argument("--tf_list_path", required=True, help="Path to TF list txt file (for GRN inference)")
+    parser.add_argument("--feathers_path", required=True, nargs="+",
+                         help="One or more paths to cisTarget ranking .feather databases")
+    parser.add_argument("--motif_path", required=True, help="Path to motif annotation .tbl file")
+    parser.add_argument("--species", required=True, choices=["human", "mouse"], help="Species of the dataset")
+    parser.add_argument("--output_dir", required=True,
+                         help="Base output directory; each step writes into its own subfolder here")
+    parser.add_argument(
+        "--processing",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Passed through to processDataAddGRN.py (default: run full QC/normalization)",
+    )
+    parser.add_argument(
+        "--class_key",
+        default="CellClass",
+        help="Passed through to RegVelo_analysis.py (default: %(default)s)",
+    )
+    parser.add_argument("--python", default=sys.executable, help="Python executable to use for each step")
+    return parser.parse_args()
+
+
+def format_duration(seconds):
+    m, s = divmod(seconds, 60)
+    h, m = divmod(m, 60)
+    if h:
+        return f"{int(h)}h {int(m)}m {s:.1f}s"
+    if m:
+        return f"{int(m)}m {s:.1f}s"
+    return f"{s:.1f}s"
+
+
+def run_step(name, cmd):
+    print(f"\n{'=' * 80}\n[{name}] Starting\n  Command: {' '.join(cmd)}\n{'=' * 80}")
+    start = time.perf_counter()
+    result = subprocess.run(cmd)
+    elapsed = time.perf_counter() - start
+
+    if result.returncode != 0:
+        print(f"\n[{name}] FAILED after {format_duration(elapsed)} (exit code {result.returncode})")
+        # Raise rather than `sys.exit()`: this function is also called from
+        # `core.run()` as a library call, where killing the whole
+        # interpreter out from under the caller would be a surprise —
+        # `main()` below is the one place that turns this into a process exit.
+        raise RuntimeError(f"[{name}] failed with exit code {result.returncode}")
+
+    print(f"\n[{name}] Done in {format_duration(elapsed)}")
+    return elapsed
+
+
+def run_full_pipeline(
+    adata,
+    tf_list_path,
+    feathers_path,
+    motif_path,
+    species,
+    output_dir,
+    processing=True,
+    class_key="CellClass",
+    python=sys.executable,
+):
+    """Run GRNinference -> processDataAddGRN -> RegVelo_analysis end to end.
+
+    Importable entry point shared by this script's `main()` (CLI) and
+    `scdock2.module2_xxx.core.run()` (package API).
+
+    Returns
+    -------
+    dict with `grn_parquet`, `processed_adata`, `output_adata` (output file
+    paths) and `timings`/`total_elapsed` (wall-clock seconds per step).
+    """
+    os.makedirs(output_dir, exist_ok=True)
+
+    grn_dir = os.path.join(output_dir, "01_grn_inference")
+    velo_dir = os.path.join(output_dir, "02_process_add_grn")
+    regvelo_dir = os.path.join(output_dir, "03_regvelo_analysis")
+
+    timings = {}
+    pipeline_start = time.perf_counter()
+
+    # Step 1: GRN inference
+    timings["GRNinference"] = run_step(
+        "1/3 GRNinference",
+        [
+            python, GRN_INFERENCE_SCRIPT,
+            "--adata", adata,
+            "--tf_list_path", tf_list_path,
+            "--feathers_path", *feathers_path,
+            "--motif_path", motif_path,
+            "--species", species,
+            "--output_dir", grn_dir,
+        ],
+    )
+    grn_parquet = os.path.join(grn_dir, "regulon_mat_processed_all_regulons.parquet")
+
+    # Step 2: process data and attach prior GRN
+    processing_flag = "--processing" if processing else "--no-processing"
+    timings["processDataAddGRN"] = run_step(
+        "2/3 processDataAddGRN",
+        [
+            python, PROCESS_DATA_SCRIPT,
+            "--adata", adata,
+            "--grn", grn_parquet,
+            "--output_dir", velo_dir,
+            processing_flag,
+        ],
+    )
+    processed_adata = os.path.join(velo_dir, "adata_processed_velo.h5ad")
+
+    # Step 3: RegVelo analysis
+    timings["RegVelo_analysis"] = run_step(
+        "3/3 RegVelo_analysis",
+        [
+            python, REGVELO_ANALYSIS_SCRIPT,
+            "--input", processed_adata,
+            "--output_dir", regvelo_dir,
+            "--class_key", class_key,
+        ],
+    )
+    output_adata = os.path.join(regvelo_dir, "adata_regvelo_output.h5ad")
+
+    total_elapsed = time.perf_counter() - pipeline_start
+
+    return {
+        "grn_parquet": grn_parquet,
+        "processed_adata": processed_adata,
+        "output_adata": output_adata,
+        "timings": timings,
+        "total_elapsed": total_elapsed,
+    }
+
+
+def main():
+    args = parse_args()
+
+    try:
+        result = run_full_pipeline(
+            adata=args.adata,
+            tf_list_path=args.tf_list_path,
+            feathers_path=args.feathers_path,
+            motif_path=args.motif_path,
+            species=args.species,
+            output_dir=args.output_dir,
+            processing=args.processing,
+            class_key=args.class_key,
+            python=args.python,
+        )
+    except RuntimeError as e:
+        print(f"\n{e}")
+        sys.exit(1)
+
+    timings = result["timings"]
+    total_elapsed = result["total_elapsed"]
+
+    print(f"\n{'=' * 80}\nPipeline timing summary\n{'=' * 80}")
+    for step_name, elapsed in timings.items():
+        print(f"  {step_name:<20s}: {format_duration(elapsed)}")
+    print(f"  {'Total':<20s}: {format_duration(total_elapsed)}")
+
+    report_path = os.path.join(args.output_dir, "pipeline_timing.txt")
+    with open(report_path, "w") as f:
+        for step_name, elapsed in timings.items():
+            f.write(f"{step_name}: {elapsed:.2f}s ({format_duration(elapsed)})\n")
+        f.write(f"Total: {total_elapsed:.2f}s ({format_duration(total_elapsed)})\n")
+    print(f"\nTiming report saved to {report_path}")
+
+
+if __name__ == "__main__":
+    main()
