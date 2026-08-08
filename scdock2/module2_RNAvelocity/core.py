@@ -1,23 +1,23 @@
 """module2 core logic: the real GRN inference (flashSCENIC) + RegVelo pipeline.
 
 A thin wrapper around this package's `run_pipeline.run_full_pipeline`,
-which chains three scripts, each run as its own subprocess (deliberately:
+which chains four scripts, each run as its own subprocess (deliberately:
 flashscenic / regvelo / scvi pull in heavy, partially conflicting stacks,
 so they're never imported into this process — see `run_pipeline.py`):
 
-  1. `GRNinference.py`      — flashSCENIC GRN inference -> a prior GRN
+  1. `GRNinference.py`         — flashSCENIC GRN inference -> a prior GRN
      (regulon adjacency) parquet file.
-  2. `processDataAddGRN.py` — QC/normalize/cluster + attach the prior GRN
+  2. `processDataAddGRN.py`    — QC/normalize/cluster + attach the prior GRN
      to `adata.uns["skeleton"]`, flagging TF/velocity genes.
-  3. `RegVelo_analysis.py`  — train a REGVELOVI model (GPU) and produce
+  3. `RegVelo_analysis.py`     — train a REGVELOVI model (GPU) and produce
      GRN-informed RNA velocity + latent time.
+  4. `KeyTFidentification.py`  — rank the prior GRN's TFs by out_degree /
+     degree / average expression -> the candidate target-gene list
+     module3 needs.
 
-`identify_candidate_targets` is the seam still left to fill in: ranking
-TFs into the candidate target-gene list module3 needs, via an in-silico
-knock-out screen over the trained REGVELOVI model — what
-`RegVelo_analysis.py`'s own printed next-step hint calls "KeyTFinference".
-Until that script exists, `run()` logs a warning and returns an empty
-list rather than blocking module0/1's work from running end to end.
+`identify_candidate_targets` just loads step 4's output table as-is (no
+extra reshaping/filtering here — KeyTFidentification.py already did the
+TF-only filtering and out_degree sort).
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-import anndata as ad
+import pandas as pd
 
 from .run_pipeline import run_full_pipeline
 
@@ -40,14 +40,13 @@ def _p(path: str | Path) -> Path:
     return Path(str(path)).expanduser()
 
 
-def identify_candidate_targets(adata: Any, config: dict[str, Any]) -> list[dict[str, Any]]:
-    """Rank TFs into a candidate target-gene list for module3.
+def identify_candidate_targets(key_tf_table_path: str | Path) -> list[dict[str, Any]]:
+    """Load KeyTFidentification.py's output table as module3's candidate list.
 
-    Not implemented yet — the intended approach is an in-silico knock-out
-    screen over the trained REGVELOVI model (see module docstring), not a
-    heuristic over static output columns like `adata.var["TF"]`.
+    One dict per TF, same columns as `key_TF_table.csv`
+    (`gene_name`, `out_degree`, `degrees`, `average_expression`).
     """
-    raise NotImplementedError
+    return pd.read_csv(key_tf_table_path).to_dict(orient="records")
 
 
 def run(adata: Any, config: dict[str, Any]) -> list[dict[str, Any]]:
@@ -65,9 +64,9 @@ def run(adata: Any, config: dict[str, Any]) -> list[dict[str, Any]]:
 
     Returns
     -------
-    A ranked candidate target-gene list for module3. Currently always
-    `[]` until `identify_candidate_targets` is implemented (see above) —
-    the full RegVelo output `.h5ad` is still written to disk either way.
+    A ranked candidate target-gene list for module3 — one dict per TF, in
+    `identify_candidate_targets`'s column shape. The full RegVelo output
+    `.h5ad` is written to disk as a side effect either way.
     """
     output_dir = _p(config["output_dir"])
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -85,17 +84,13 @@ def run(adata: Any, config: dict[str, Any]) -> list[dict[str, Any]]:
         output_dir=str(output_dir),
         processing=grn_cfg.get("processing", True),
         class_key=grn_cfg.get("class_key", "CellClass"),
+        top_n_tfs=grn_cfg.get("top_n_tfs"),
     )
 
-    final_adata = ad.read_h5ad(result["output_adata"])
-
-    try:
-        return identify_candidate_targets(final_adata, config)
-    except NotImplementedError:
-        logger.warning(
-            "module2.identify_candidate_targets is not implemented yet; "
-            "module3 will receive an empty candidate list. Full RegVelo "
-            "output was written to %s.",
-            result["output_adata"],
-        )
-        return []
+    candidates = identify_candidate_targets(result["key_tf_table"])
+    logger.info(
+        "module2 identified %d candidate TFs (from %s)",
+        len(candidates),
+        result["key_tf_table"],
+    )
+    return candidates

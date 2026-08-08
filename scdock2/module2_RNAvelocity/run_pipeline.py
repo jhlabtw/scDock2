@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Chain GRNinference.py -> processDataAddGRN.py -> RegVelo_analysis.py into one pipeline.
+"""Chain GRNinference.py -> processDataAddGRN.py -> RegVelo_analysis.py
+-> KeyTFidentification.py into one pipeline.
 
 Each step is run as a separate subprocess (they pull in heavy/partially
 conflicting stacks such as flashscenic, regvelo and scvi, so keeping them in
@@ -9,7 +10,7 @@ time of every step (plus the total) is reported at the end.
 
 The step-chaining logic lives in `run_full_pipeline()`, which is also what
 `scdock2.module2_xxx.core.run()` calls — this file only adds the CLI
-(`main()`) on top, so there is exactly one place that knows how the three
+(`main()`) on top, so there is exactly one place that knows how the four
 scripts wire together.
 
 Example:
@@ -32,11 +33,13 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 GRN_INFERENCE_SCRIPT = os.path.join(SCRIPT_DIR, "GRNinference.py")
 PROCESS_DATA_SCRIPT = os.path.join(SCRIPT_DIR, "processDataAddGRN.py")
 REGVELO_ANALYSIS_SCRIPT = os.path.join(SCRIPT_DIR, "RegVelo_analysis.py")
+KEY_TF_SCRIPT = os.path.join(SCRIPT_DIR, "KeyTFidentification.py")
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Run GRNinference -> processDataAddGRN -> RegVelo_analysis as one pipeline."
+        description="Run GRNinference -> processDataAddGRN -> RegVelo_analysis "
+        "-> KeyTFidentification as one pipeline."
     )
     parser.add_argument("--adata", required=True, help="Path to raw input .h5ad file")
     parser.add_argument("--tf_list_path", required=True, help="Path to TF list txt file (for GRN inference)")
@@ -56,6 +59,12 @@ def parse_args():
         "--class_key",
         default="CellClass",
         help="Passed through to RegVelo_analysis.py (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--top_n_tfs",
+        type=int,
+        default=None,
+        help="Passed through to KeyTFidentification.py's --top_n (default: keep all identified TFs)",
     )
     parser.add_argument("--python", default=sys.executable, help="Python executable to use for each step")
     return parser.parse_args()
@@ -98,30 +107,34 @@ def run_full_pipeline(
     output_dir,
     processing=True,
     class_key="CellClass",
+    top_n_tfs=None,
     python=sys.executable,
 ):
-    """Run GRNinference -> processDataAddGRN -> RegVelo_analysis end to end.
+    """Run GRNinference -> processDataAddGRN -> RegVelo_analysis
+    -> KeyTFidentification end to end.
 
     Importable entry point shared by this script's `main()` (CLI) and
     `scdock2.module2_xxx.core.run()` (package API).
 
     Returns
     -------
-    dict with `grn_parquet`, `processed_adata`, `output_adata` (output file
-    paths) and `timings`/`total_elapsed` (wall-clock seconds per step).
+    dict with `grn_parquet`, `processed_adata`, `output_adata`, `key_tf_table`
+    (output file paths) and `timings`/`total_elapsed` (wall-clock seconds per
+    step).
     """
     os.makedirs(output_dir, exist_ok=True)
 
     grn_dir = os.path.join(output_dir, "01_grn_inference")
     velo_dir = os.path.join(output_dir, "02_process_add_grn")
     regvelo_dir = os.path.join(output_dir, "03_regvelo_analysis")
+    key_tf_dir = os.path.join(output_dir, "04_key_tf_identification")
 
     timings = {}
     pipeline_start = time.perf_counter()
 
     # Step 1: GRN inference
     timings["GRNinference"] = run_step(
-        "1/3 GRNinference",
+        "1/4 GRNinference",
         [
             python, GRN_INFERENCE_SCRIPT,
             "--adata", adata,
@@ -137,7 +150,7 @@ def run_full_pipeline(
     # Step 2: process data and attach prior GRN
     processing_flag = "--processing" if processing else "--no-processing"
     timings["processDataAddGRN"] = run_step(
-        "2/3 processDataAddGRN",
+        "2/4 processDataAddGRN",
         [
             python, PROCESS_DATA_SCRIPT,
             "--adata", adata,
@@ -150,7 +163,7 @@ def run_full_pipeline(
 
     # Step 3: RegVelo analysis
     timings["RegVelo_analysis"] = run_step(
-        "3/3 RegVelo_analysis",
+        "3/4 RegVelo_analysis",
         [
             python, REGVELO_ANALYSIS_SCRIPT,
             "--input", processed_adata,
@@ -160,12 +173,28 @@ def run_full_pipeline(
     )
     output_adata = os.path.join(regvelo_dir, "adata_regvelo_output.h5ad")
 
+    # Step 4: key TF identification (ranks TFs from the same prior GRN used
+    # in step 2; uses the original raw `adata`, not RegVelo's processed one,
+    # since KeyTFidentification.py computes average expression itself from
+    # raw counts).
+    key_tf_cmd = [
+        python, KEY_TF_SCRIPT,
+        "--GRN", grn_parquet,
+        "--adata", adata,
+        "--output_dir", key_tf_dir,
+    ]
+    if top_n_tfs is not None:
+        key_tf_cmd += ["--top_n", str(top_n_tfs)]
+    timings["KeyTFidentification"] = run_step("4/4 KeyTFidentification", key_tf_cmd)
+    key_tf_table = os.path.join(key_tf_dir, "key_TF_table.csv")
+
     total_elapsed = time.perf_counter() - pipeline_start
 
     return {
         "grn_parquet": grn_parquet,
         "processed_adata": processed_adata,
         "output_adata": output_adata,
+        "key_tf_table": key_tf_table,
         "timings": timings,
         "total_elapsed": total_elapsed,
     }
@@ -184,6 +213,7 @@ def main():
             output_dir=args.output_dir,
             processing=args.processing,
             class_key=args.class_key,
+            top_n_tfs=args.top_n_tfs,
             python=args.python,
         )
     except RuntimeError as e:
