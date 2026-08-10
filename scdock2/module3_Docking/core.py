@@ -23,8 +23,6 @@ from typing import Any
 
 import pandas as pd
 
-from scdock2.utils.io import write_table
-
 
 def map_genes_to_structures(protein_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Map each candidate gene to a protein structure file (e.g. PDB/AlphaFold id).
@@ -122,5 +120,6 @@ def run(protein_list: list[dict[str, Any]], config: dict[str, Any]) -> pd.DataFr
     ranked = rank_per_cluster(df, top_k=config.get("top_k", 10))
 
     output_dir = Path(config["output_dir"])
-    write_table(ranked, output_dir / "ranked_candidates.csv")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    ranked.to_csv(output_dir / "ranked_candidates.csv", index=False)
     return ranked

@@ -30,12 +30,13 @@ scDock2/
    （只做定量，不做 QC/clustering；見 `docs/usage.md` 的下載步驟）
 2. **module1** — 針對 module0 的 AnnData 做 single-cell analysis：
    QC → normalize → HVG → PCA → clustering（scanpy）
-3. **module2** — 三支真的在跑的 script（`GRNinference.py` 用 flashSCENIC 推論 GRN
+3. **module2** — 四支真的在跑的 script（`GRNinference.py` 用 flashSCENIC 推論 GRN
    → `processDataAddGRN.py` 接上 prior GRN → `RegVelo_analysis.py` 訓練 REGVELOVI
-   算 GRN-informed RNA velocity），各自獨立 subprocess 執行（避免 flashscenic/
+   算 GRN-informed RNA velocity → `KeyTFidentification.py` 依 out_degree/degree/
+   平均表現量把 GRN 裡的 TF 排名），各自獨立 subprocess 執行（避免 flashscenic/
    regvelo/scvi 這些較重、彼此可能衝突的套件混在同一個 process），由
-   `module2_xxx/run_pipeline.py` 串起來；最後把 TF 排名成候選 target gene
-   清單這步（`identify_candidate_targets`）還沒實作
+   `module2_xxx/run_pipeline.py` 串起來；`identify_candidate_targets` 讀取
+   `KeyTFidentification.py` 的輸出表，回傳給 module3 的候選 target gene 清單
 4. **module3** — 把候選 gene 對應到蛋白結構、呼叫 GPU docking engine 對每個
    (target, ligand) pair 計算 binding score，依 cluster 排名並輸出報表
 
@@ -49,7 +50,7 @@ scDock2/
 ```bash
 docker build -t scdock2 .
 docker run --rm --gpus all -v $(pwd)/examples/toy_dataset:/data scdock2 \
-    python -m scdock2.cli --config configs/example_config.yaml
+    --config configs/example_config.yaml
 ```
 
 ### 本地安裝

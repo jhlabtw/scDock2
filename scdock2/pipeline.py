@@ -22,7 +22,6 @@ from scdock2.module0_RNAquantification import quantifyRNA as run_module0
 from scdock2.module1_scRNAanalysis import run as run_module1
 from scdock2.module2_RNAvelocity import run as run_module2
 from scdock2.module3_Docking import run as run_module3
-from scdock2.utils.io import ensure_dir
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +41,7 @@ def run_pipeline(config: Config, *, dry_run: bool = False) -> Any:
     The final ranked-candidates DataFrame from module3.
     """
     config.validate()
-    ensure_dir(config.output_dir)
+    config.output_dir.mkdir(parents=True, exist_ok=True)
 
     if dry_run:
         logger.info("Dry run: config is valid, skipping module execution.")
