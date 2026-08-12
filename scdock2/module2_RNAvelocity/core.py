@@ -83,7 +83,7 @@ def run(adata: Any, config: dict[str, Any]) -> list[dict[str, Any]]:
         species=grn_cfg["species"],
         output_dir=str(output_dir),
         processing=grn_cfg.get("processing", True),
-        class_key=grn_cfg.get("class_key", "CellClass"),
+        class_key=grn_cfg.get("class_key", "leiden"),
         top_n_tfs=grn_cfg.get("top_n_tfs"),
     )
 

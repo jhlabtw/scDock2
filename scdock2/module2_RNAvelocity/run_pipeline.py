@@ -57,7 +57,7 @@ def parse_args():
     )
     parser.add_argument(
         "--class_key",
-        default="CellClass",
+        default="leiden",
         help="Passed through to RegVelo_analysis.py (default: %(default)s)",
     )
     parser.add_argument(
@@ -106,7 +106,7 @@ def run_full_pipeline(
     species,
     output_dir,
     processing=True,
-    class_key="CellClass",
+    class_key="leiden",
     top_n_tfs=None,
     python=sys.executable,
 ):

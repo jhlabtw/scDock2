@@ -70,6 +70,7 @@ module2:
       - ~/scDock2/reference/scenic/hg38_10kbp_up_10kbp_down.feather
     motif_path: ~/scDock2/reference/scenic/motifs.tbl
     species: human
+    class_key: leiden
     processing: true
 
 module3:
