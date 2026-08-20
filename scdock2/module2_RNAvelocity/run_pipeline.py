@@ -156,6 +156,7 @@ def run_full_pipeline(
             "--adata", adata,
             "--grn", grn_parquet,
             "--output_dir", velo_dir,
+            "--species", species,
             processing_flag,
         ],
     )

@@ -6,6 +6,7 @@ import pandas as pd
 import regvelo as rgv
 import scanpy as sc
 import scvelo as scv
+import mygene # Transfer the gene Ensembl ID to gene symbol
 
 
 def parse_args():
@@ -13,6 +14,7 @@ def parse_args():
     parser.add_argument("--adata", required=True, help="Path to input .h5ad file")
     parser.add_argument("--grn", required=True, help="Path to prior GRN .parquet file")
     parser.add_argument("--output_dir", required=True, help="Directory to write output files to")
+    parser.add_argument("--species", required=True, choices=["human", "mouse"], help="Species of the dataset")
     parser.add_argument(
         "--processing",
         action=argparse.BooleanOptionalAction,
@@ -22,6 +24,33 @@ def parse_args():
         "keep all genes (no filtering) when adding the prior GRN.",
     )
     return parser.parse_args()
+
+def convert_ensembl_to_symbol(adata, species="human"):
+    """ Transfer the Ensembl ID to Gene Symbol in adata.var_names"""
+    # 1. 拿掉 Ensembl ID 的版本號（例如把 'ENSG00000144644.14' 變成 'ENSG00000144644'）
+    cleaned_ensg = [g.split(".")[0] for g in adata.var_names]
+
+    # 2. 使用 mygene 查詢對應的 Gene Symbol
+    mg = mygene.MyGeneInfo()
+    queries = mg.querymany(
+        cleaned_ensg, scopes="ensembl.gene", fields="symbol", species=species
+    )
+
+    # 3. 建立對照字典
+    mapping = {}
+    for q in queries:
+        if "symbol" in q:
+            mapping[q["query"]] = q["symbol"]
+
+    # 4. 把對應成功的 Symbol 換上去，沒對應成功的保留原樣（或捨棄）
+    new_gene_names = [mapping.get(eng, eng) for eng in cleaned_ensg]
+
+    # 5. 檢查是否有重複的基因名（Symbol 常常會有重複，必須去重）
+    adata.var_names = new_gene_names
+    adata.var_names_make_unique()
+
+    print("轉換完成！現在的基因名範例:", adata.var_names[:10])
+    return adata
 
 
 def ensure_spliced_unspliced(adata):
@@ -144,6 +173,8 @@ def main():
     os.makedirs(args.output_dir, exist_ok=True)
 
     adata = sc.read_h5ad(args.adata)
+    if "ENSG" in adata.var_names[0]:
+            adata = convert_ensembl_to_symbol(adata, species=args.species)
     adata = ensure_spliced_unspliced(adata)
 
     if args.processing:

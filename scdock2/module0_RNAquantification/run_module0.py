@@ -30,14 +30,14 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 
-CONFIG_PATH = Path.home() / "scDock2" / "configs" / "example_config.yaml"
+CONFIG_PATH = Path.home() / "scDock2" / "scDock2" / "configs" / "example_config.yaml"
 
 # example_config.yaml's kb_count.threads/memory (12 / 64G) assume a fairly
 # beefy machine. Overridden here (rather than editing the tracked config
 # file) since we don't know this machine's specs — check `nproc`/`free -h`
 # and raise these (or delete the override to fall back to the config's
 # values) once you know what the machine can handle.
-KB_COUNT_OVERRIDES = {"threads": 4, "memory": "16G"}
+KB_COUNT_OVERRIDES = {"threads": 6, "memory": "64G"}
 
 
 def main() -> None:

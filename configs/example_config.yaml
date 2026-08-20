@@ -64,7 +64,7 @@ module1:
 
 module2:
   grn:
-    tf_list_path: ~/scDock2/reference/scenic/tf_list.txt
+    tf_list_path: /home/ubuntu/scDock2/scenic/allTFs_hg38.txt
     feathers_path:
       - ~/scDock2/reference/scenic/hg38_500bp_up_100bp_down.feather
       - ~/scDock2/reference/scenic/hg38_10kbp_up_10kbp_down.feather
