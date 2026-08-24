@@ -1,26 +1,37 @@
 #!/usr/bin/env python
-"""Chain GRNinference.py -> processDataAddGRN.py -> RegVelo_analysis.py
--> KeyTFidentification.py into one pipeline.
+"""module2: GRN inference (flashSCENIC) + RNA velocity (RegVelo).
 
-Each step is run as a separate subprocess (they pull in heavy/partially
-conflicting stacks such as flashscenic, regvelo and scvi, so keeping them in
-separate processes avoids import side effects between steps). Output of each
-step is wired into the next step's input automatically, and the wall-clock
-time of every step (plus the total) is reported at the end.
+Chains four scripts, each run as its own **subprocess** — flashscenic /
+regvelo / scvi pull in heavy, partially conflicting stacks, so they are
+deliberately never imported into this process:
 
-The step-chaining logic lives in `run_full_pipeline()`, which is also what
-`scdock2.module2_xxx.core.run()` calls — this file only adds the CLI
-(`main()`) on top, so there is exactly one place that knows how the four
-scripts wire together.
+  1. `GRNinference.py`         — flashSCENIC GRN inference -> a prior GRN
+     (regulon adjacency) parquet file.
+  2. `processDataAddGRN.py`    — QC/normalize/cluster + attach the prior GRN
+     to `adata.uns["skeleton"]`, flagging TF/velocity genes.
+  3. `RegVelo_analysis.py`     — train a REGVELOVI model (GPU) and produce
+     GRN-informed RNA velocity + latent time.
+  4. `KeyTFidentification.py`  — rank the prior GRN's TFs by out_degree /
+     degree / average expression -> `key_TF_table.csv`, the candidate
+     target-gene list `run_module3.py` reads directly.
 
-Example:
-    python run_pipeline.py \\
-        --adata raw_data.h5ad \\
-        --tf_list_path tf_list.txt \\
-        --feathers_path db1.feather db2.feather \\
-        --motif_path motifs.tbl \\
-        --species human \\
-        --output_dir results/run1
+Output of each step is wired into the next step's input automatically, and
+the wall-clock time of every step (plus the total) is reported at the end.
+`run_full_pipeline()` is the importable entry point (also used by
+`run_pipeline.py` to chain this in with the other modules); `main()` just
+adds the CLI on top.
+
+The four scripts above keep their own plain-flag CLIs untouched — `--config`
+here only replaces *this* script's own flags (`tf_list_path`/`feathers_path`/
+`motif_path`/`species`/`processing`/`class_key`/`top_n_tfs`), same as
+run_module0.py/run_module1.py/run_module3.py, so run_pipeline.py can pass
+one `--module2_config` instead of forwarding seven individual flags.
+
+Example (standalone):
+    python run_module2.py \\
+        --adata module1_processed.h5ad \\
+        --config configs/module2_config.yaml \\
+        --output_dir results/module2
 """
 
 import argparse
@@ -28,6 +39,8 @@ import os
 import subprocess
 import sys
 import time
+
+import yaml
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 GRN_INFERENCE_SCRIPT = os.path.join(SCRIPT_DIR, "GRNinference.py")
@@ -41,31 +54,14 @@ def parse_args():
         description="Run GRNinference -> processDataAddGRN -> RegVelo_analysis "
         "-> KeyTFidentification as one pipeline."
     )
-    parser.add_argument("--adata", required=True, help="Path to raw input .h5ad file")
-    parser.add_argument("--tf_list_path", required=True, help="Path to TF list txt file (for GRN inference)")
-    parser.add_argument("--feathers_path", required=True, nargs="+",
-                         help="One or more paths to cisTarget ranking .feather databases")
-    parser.add_argument("--motif_path", required=True, help="Path to motif annotation .tbl file")
-    parser.add_argument("--species", required=True, choices=["human", "mouse"], help="Species of the dataset")
+    parser.add_argument("--adata", required=True, help="Path to input .h5ad file (module1's output)")
+    parser.add_argument(
+        "--config", required=True,
+        help="Path to module2's config YAML (`tf_list_path`/`feathers_path`/`motif_path`/"
+        "`species`/`processing`/`class_key`/`top_n_tfs`, see configs/module2_config.yaml).",
+    )
     parser.add_argument("--output_dir", required=True,
                          help="Base output directory; each step writes into its own subfolder here")
-    parser.add_argument(
-        "--processing",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Passed through to processDataAddGRN.py (default: run full QC/normalization)",
-    )
-    parser.add_argument(
-        "--class_key",
-        default="leiden",
-        help="Passed through to RegVelo_analysis.py (default: %(default)s)",
-    )
-    parser.add_argument(
-        "--top_n_tfs",
-        type=int,
-        default=None,
-        help="Passed through to KeyTFidentification.py's --top_n (default: keep all identified TFs)",
-    )
     parser.add_argument("--python", default=sys.executable, help="Python executable to use for each step")
     return parser.parse_args()
 
@@ -89,13 +85,26 @@ def run_step(name, cmd):
     if result.returncode != 0:
         print(f"\n[{name}] FAILED after {format_duration(elapsed)} (exit code {result.returncode})")
         # Raise rather than `sys.exit()`: this function is also called from
-        # `core.run()` as a library call, where killing the whole
+        # `run_pipeline.py` as a library call, where killing the whole
         # interpreter out from under the caller would be a surprise —
         # `main()` below is the one place that turns this into a process exit.
         raise RuntimeError(f"[{name}] failed with exit code {result.returncode}")
 
     print(f"\n[{name}] Done in {format_duration(elapsed)}")
     return elapsed
+
+
+def identify_candidate_targets(key_tf_table_path):
+    """Load KeyTFidentification.py's output table as module3's candidate list.
+
+    One dict per TF, same columns as `key_TF_table.csv` (`gene_name`,
+    `out_degree`, `degrees`, `average_expression`). Not used by this
+    module's own CLI (module3 reads the CSV itself), but handy for
+    notebooks/tests that want the candidate list without shelling out.
+    """
+    import pandas as pd
+
+    return pd.read_csv(key_tf_table_path).to_dict(orient="records")
 
 
 def run_full_pipeline(
@@ -114,7 +123,7 @@ def run_full_pipeline(
     -> KeyTFidentification end to end.
 
     Importable entry point shared by this script's `main()` (CLI) and
-    `scdock2.module2_xxx.core.run()` (package API).
+    `run_pipeline.py` (whole-workflow orchestration).
 
     Returns
     -------
@@ -204,17 +213,25 @@ def run_full_pipeline(
 def main():
     args = parse_args()
 
+    with open(args.config) as f:
+        config = yaml.safe_load(f) or {}
+
+    species = config.get("species")
+    if species not in ("human", "mouse"):
+        print(f"\nconfig error: `species` must be 'human' or 'mouse', got {species!r}")
+        sys.exit(1)
+
     try:
         result = run_full_pipeline(
             adata=args.adata,
-            tf_list_path=args.tf_list_path,
-            feathers_path=args.feathers_path,
-            motif_path=args.motif_path,
-            species=args.species,
+            tf_list_path=config["tf_list_path"],
+            feathers_path=config["feathers_path"],
+            motif_path=config["motif_path"],
+            species=species,
             output_dir=args.output_dir,
-            processing=args.processing,
-            class_key=args.class_key,
-            top_n_tfs=args.top_n_tfs,
+            processing=config.get("processing", True),
+            class_key=config.get("class_key", "leiden"),
+            top_n_tfs=config.get("top_n_tfs"),
             python=args.python,
         )
     except RuntimeError as e:
@@ -235,6 +252,8 @@ def main():
             f.write(f"{step_name}: {elapsed:.2f}s ({format_duration(elapsed)})\n")
         f.write(f"Total: {total_elapsed:.2f}s ({format_duration(total_elapsed)})\n")
     print(f"\nTiming report saved to {report_path}")
+
+    print(f"\nmodule2 done. Candidate TF table for run_module3.py's -i: {result['key_tf_table']}")
 
 
 if __name__ == "__main__":

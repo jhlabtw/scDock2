@@ -19,7 +19,7 @@ scikit-learn==1.6.1
 scanpy==1.10.4 # 單細胞分析核心套件
 anndata==0.11.4
 pyarrow==20.0.0
-pyyaml==6.0.3 # scdock2/config.py reads configs/*.yaml with this
+pyyaml==6.0.3 # scripts/moduleN/run_moduleN.py read configs/*.yaml with this
 scvelo==0.3.4 # 速率分析基礎套件
 regvelo==0.4.2 # 目標套件
 fastparquet==2026.5.0
@@ -31,7 +31,3 @@ torch==2.5.1 # module2: RegVelo_analysis.py (REGVELOVI is a torch/scvi-tools mod
 scvi-tools==1.2.0 # module2: RegVelo_analysis.py
 cellrank==2.0.7 # module2: RegVelo_analysis.py
 mygene==3.2.2 # module2: GRNinference.py (Ensembl ID -> gene symbol)
-
-# testing (not part of the source env, needed for this repo's test suite)
-pytest==9.1.1
-pytest-mock==3.15.1

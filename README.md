@@ -2,7 +2,7 @@
 
 The GPU version of scDock — from single-cell data analysis to drug prediction by docking.
 
-scDock2 將原本的 scDock 流程重新整理成一個可重現、可組裝的 pipeline package：
+scDock2 將原本的 scDock 流程重新整理成一組可重現、可獨立執行的 script：
 從 single-cell 資料出發，找出各細胞群/細胞型別對應的候選 target，
 再透過 GPU 加速的 docking 運算，最終產出藥物候選的預測與排名。
 
@@ -10,38 +10,52 @@ scDock2 將原本的 scDock 流程重新整理成一個可重現、可組裝的 
 
 ```
 scDock2/
-├── scdock2/          # 主 package：pipeline 邏輯、CLI、各 module 的核心程式碼
-├── configs/          # YAML 設定檔（預設值 + 範例）
+├── scripts/
+│   ├── module0/      # run_module0.py（+ fresh-machine 測試指南）
+│   ├── module1/      # run_module1.py
+│   ├── module2/      # run_module2.py + 4 支真的在跑的 script
+│   │                  #   （GRNinference.py / processDataAddGRN.py /
+│   │                  #    RegVelo_analysis.py / KeyTFidentification.py）
+│   ├── module3/      # run_module3.py
+│   └── run_pipeline.py   # 串 module0~3 跑完整條流程，放在 scripts/ 底下
+├── configs/          # 每個 module 各自的 YAML 設定檔
 ├── examples/         # toy dataset，供快速測試/demo
-├── docs/             # 使用說明文件
-├── tests/            # 單元測試 + 整合測試
 ├── Dockerfile        # 打包整個執行環境（含 GPU / docking 相關依賴）
 └── docker-compose.yml
 ```
 
+`scripts/` 底下沒有 `__init__.py`、沒有 `core.py`/`__init__.py` 的分層——每個
+module 一個資料夾，裡面就是平舖的 `.py` 檔，函式邏輯跟 CLI（`argparse` +
+`main()`）寫在同一支檔案裡，直接 `python scripts/moduleN/run_moduleN.py --help`
+就能看怎麼用，跟 module2 原本就有的
+`GRNinference.py`/`RegVelo_analysis.py` 等script 風格一致。
+
 ## Pipeline 概念
 
-`scdock2/pipeline.py` 依序呼叫四個 module（目前資料夾暫用 `moduleN_xxx` 佔位命名，
-待各模組定案後可重新命名，例如 `module0_quantify`、`module1_sc_analysis`、
-`module2_grn_velocity`、`module3_docking`）：
+四個 module 依序執行，每個 module 都是**檔案輸入、檔案輸出**（前一步寫的
+`.h5ad`/`.csv`，就是後一步 `-i`/`--adata` 吃的東西），可以各自獨立跑，也可以用
+`run_pipeline.py` 一次串完：
 
-1. **module0** — 用 [kb-python](https://www.kallistobus.tools/)（`kb ref` / `kb count`，
+1. **module0**（[run_module0.py](scripts/module0/run_module0.py)）— 用
+   [kb-python](https://www.kallistobus.tools/)（`kb ref` / `kb count`，
    `--workflow nac`）把原始 fastq 定量成 spliced/unspliced 的 `.h5ad`
-   （只做定量，不做 QC/clustering；見 `docs/usage.md` 的下載步驟）
-2. **module1** — 針對 module0 的 AnnData 做 single-cell analysis：
-   QC → normalize → HVG → PCA → clustering（scanpy）
-3. **module2** — 四支真的在跑的 script（`GRNinference.py` 用 flashSCENIC 推論 GRN
-   → `processDataAddGRN.py` 接上 prior GRN → `RegVelo_analysis.py` 訓練 REGVELOVI
-   算 GRN-informed RNA velocity → `KeyTFidentification.py` 依 out_degree/degree/
-   平均表現量把 GRN 裡的 TF 排名），各自獨立 subprocess 執行（避免 flashscenic/
-   regvelo/scvi 這些較重、彼此可能衝突的套件混在同一個 process），由
-   `module2_xxx/run_pipeline.py` 串起來；`identify_candidate_targets` 讀取
-   `KeyTFidentification.py` 的輸出表，回傳給 module3 的候選 target gene 清單
-4. **module3** — 把候選 gene 對應到蛋白結構、呼叫 GPU docking engine 對每個
-   (target, ligand) pair 計算 binding score，依 cluster 排名並輸出報表
-
-每個 module 都是獨立 sub-package（邏輯寫在 `core.py` 的純函式裡，而非獨立 script），
-方便單元測試、替換實作，也方便日後平行化或換成其他 docking engine。
+   （只做定量，不做 QC/clustering；見下方[一次性設定](#一次性設定reference--範例資料module0)的下載步驟）
+2. **module1**（[run_module1.py](scripts/module1/run_module1.py)）— 針對
+   module0 的 AnnData 做 single-cell analysis：QC → normalize → HVG → PCA →
+   clustering（scanpy）
+3. **module2**（[run_module2.py](scripts/module2/run_module2.py)）— 四支真的
+   在跑的 script（[GRNinference.py](scripts/module2/GRNinference.py) 用
+   flashSCENIC 推論 GRN
+   → [processDataAddGRN.py](scripts/module2/processDataAddGRN.py) 接上 prior GRN →
+   [RegVelo_analysis.py](scripts/module2/RegVelo_analysis.py) 訓練 REGVELOVI 算
+   GRN-informed RNA velocity → [KeyTFidentification.py](scripts/module2/KeyTFidentification.py)
+   依 out_degree/degree/平均表現量把 GRN 裡的 TF 排名），各自獨立 **subprocess**
+   執行（避免 flashscenic/regvelo/scvi 這些較重、彼此可能衝突的套件混在同一個
+   process），由 `run_module2.py` 串起來；最終輸出的 `key_TF_table.csv` 就是
+   module3 要的候選 target gene 清單
+4. **module3**（[run_module3.py](scripts/module3/run_module3.py)）— 把候選
+   gene 對應到蛋白結構、呼叫 GPU docking engine 對每個 (target, ligand) pair
+   計算 binding score，依 cluster 排名並輸出報表
 
 ## 快速開始
 
@@ -49,28 +63,114 @@ scDock2/
 
 ```bash
 docker build -t scdock2 .
-docker run --rm --gpus all -v $(pwd)/examples/toy_dataset:/data scdock2 \
-    --config configs/example_config.yaml
+docker run --rm --gpus all \
+    -v $(pwd)/examples/toy_dataset:/data \
+    -v $(pwd)/configs:/app/configs \
+    scdock2 \
+    --module0_config configs/module0_config.yaml \
+    --module1_config configs/module1_config.yaml \
+    --module2_config configs/module2_config.yaml \
+    --ligand_library /path/to/ligands.sdf \
+    --module3_config configs/module3_config.yaml \
+    --output_dir /app/outputs
 ```
 
+（`docker-compose.yml`/`Dockerfile` 的 `CMD` 就是這行的樣板，`/path/to/...`
+換成你自己真正的 reference/TF-list/motif/ligand 檔案位置。）
+
 ### 本地安裝
+
+`scripts/` 底下都是原始碼，不用 pip 安裝，裝好依賴後直接執行 `.py` 檔即可：
 
 ```bash
 conda env create -f environment.yml
 conda activate scdock2
-python -m scdock2.cli --config configs/default_config.yaml
+
+# 每個 module 都能單獨跑，例如只跑 module1：
+python scripts/module1/run_module1.py -i module0_raw.h5ad -o module1_processed.h5ad \
+    --config configs/module1_config.yaml
+
+# 或者用 run_pipeline.py 一次跑完 module0~3：
+python scripts/run_pipeline.py \
+    --module0_config configs/module0_config.yaml \
+    --module1_config configs/module1_config.yaml \
+    --module2_config configs/module2_config.yaml \
+    --ligand_library ligands/library.sdf \
+    --module3_config configs/module3_config.yaml \
+    --output_dir outputs/run1
 ```
+
+每支 script 的完整參數見 `--help`（例如 `python scripts/module0/run_module0.py --help`）。
+
+## 一次性設定：reference + 範例資料（module0）
+
+module0 用 [kb-python](https://www.kallistobus.tools/)（`kb ref` / `kb count`，
+`--workflow nac`）把原始 fastq 定量。在跑 pipeline 之前，需要先下載 reference，
+以及（若要用 `configs/module0_config.yaml` 內建的範例路徑）範例資料集——這些是
+一次性下載，pipeline 每次執行不會重做。
+
+**10x Cell Ranger ARC GRCh38-2020-A reference：**
+
+```bash
+wget https://cf.10xgenomics.com/supp/cell-atac/refdata-cellranger-arc-GRCh38-2020-A-2.0.0.tar.gz
+tar zxvf refdata-cellranger-arc-GRCh38-2020-A-2.0.0.tar.gz
+mkdir 10x_arc_grch38_2020_a_2_0_0/
+cp refdata-cellranger-arc-GRCh38-2020-A-2.0.0/fasta/genome.fa 10x_arc_grch38_2020_a_2_0_0/
+cp refdata-cellranger-arc-GRCh38-2020-A-2.0.0/genes/genes.gtf.gz 10x_arc_grch38_2020_a_2_0_0/
+cd 10x_arc_grch38_2020_a_2_0_0/ && gunzip genes.gtf.gz
+```
+
+**範例 fastq 資料集（SRR6470906 / SRR6470907）：** 見
+`examples/toy_dataset/README.md` 裡的下載 + checksum 驗證腳本。也可以參考
+[scripts/module0/run_module0_fresh_machine_test.md](scripts/module0/run_module0_fresh_machine_test.md)——
+一份從全新機器 clone repo 開始、只跑 module0 的完整逐步指令。
+
+把 `configs/module0_config.yaml` 的 `reference` / `kb_count` 路徑指到你下載的
+位置，之後 `run_module0.py` 會：
+
+1. 跑一次 `kb ref --workflow nac ...` 建 index（`index_path` 已存在時後續執行會跳過）。
+2. 每個 sample 各跑一次 `kb count --workflow nac --h5ad --cellranger ...`，
+   產出 spliced/unspliced 定量後的 `.h5ad`。
+3. 把所有 sample 的結果併成一個 raw AnnData，寫到 `-o` 指定的路徑。
+
+QC/normalize/clustering **不屬於** module0，那是 module1 的工作。
+
+`kb`/`kb-python` 已內建 kallisto/bustools 執行檔，所以
+`pip install kb-python`（已在 `requirements.txt`/`environment.yml` 裡）即可，
+不需另外裝 kallisto/bustools。
 
 ## 設定檔
 
-所有可調參數（輸入路徑、cluster 參數、docking engine 設定、輸出路徑…）集中在
-`configs/*.yaml`，由 `scdock2/config.py` 讀取並驗證後傳給 pipeline。
+每個 module 各自對應一份 YAML（比原本一份巢狀大 config 簡單——每支 script
+只讀自己那份，也可以完全不傳 `--config` 讓每個步驟用自己的預設值）：
 
-## 測試
+| Module | Config | 內容 |
+| ------ | ------ | ---- |
+| module0 | [configs/module0_config.yaml](configs/module0_config.yaml)（必填） | `reference`（kb ref 參數）+ `kb_count`（kb count 參數 + `samples` 清單）。 |
+| module1 | [configs/module1_config.yaml](configs/module1_config.yaml)（選填） | `qc` / `hvg` / `pca` / `neighbors` / `cluster` 參數（scanpy）；省略的話用各步驟自己的預設值。 |
+| module2 | [configs/module2_config.yaml](configs/module2_config.yaml)（必填） | `tf_list_path` / `feathers_path` / `motif_path` / `species` / `processing` / `class_key` / `top_n_tfs`。只換掉 `run_module2.py` 自己這層的 flag——底下 4 支真實 script（`GRNinference.py` 等）還是吃它們原本的 CLI flag，不受影響。 |
+| module3 | [configs/module3_config.yaml](configs/module3_config.yaml)（選填） | `engine`（docking engine 參數）+ `top_k`；`-l/--ligand_library` 是獨立的檔案路徑 flag，不放在 config 裡。 |
 
-```bash
-pytest tests/
-```
+## 擴充 module
+
+四個 `run_moduleN.py` 都是同一種形狀：一組純函式（可單獨測試/替換實作）+
+`parse_args()`/`main()` 的 CLI。module2 的 GRN/RegVelo 串接已經是真的在跑的實作；
+module3 的 `map_genes_to_structures` / `load_ligand_library` / `dock_one` 還是
+`NotImplementedError` 佔位。要補實作某個 module：
+
+1. 直接在對應的 `run_moduleN.py` 裡實作函式。
+2. 若參數形狀有變動，同步更新對應的 `configs/moduleN_config.yaml`。
+
+## 輸出
+
+- `run_pipeline.py` 執行完，`--output_dir` 底下會有：
+  ```
+  module0_raw.h5ad
+  module1_processed.h5ad
+  module2/04_key_tf_identification/key_TF_table.csv   （+ module2 其他子資料夾）
+  ranked_candidates.csv    ← 最終結果：每個 cluster 依 docking score 排序的 top-k ligand
+  pipeline_timing.txt
+  ```
 
 ## License
 

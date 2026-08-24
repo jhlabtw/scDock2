@@ -1,0 +1,10 @@
+# module3 config — `run_module3.py --config configs/module3_config.yaml
+#                        -i key_TF_table.csv -l LIGAND_LIBRARY -o ranked_candidates.csv`
+# Optional: `top_k` defaults to 10 and `engine` to {} if this isn't passed.
+
+engine:
+  name: placeholder-docking-engine
+  exhaustiveness: 8
+  gpu_device: 0
+  batch_size: 64
+top_k: 10

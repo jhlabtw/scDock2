@@ -1,0 +1,16 @@
+# module1 config — `run_module1.py --config configs/module1_config.yaml -i IN.h5ad -o OUT.h5ad`
+# Optional: run_module1.py falls back to each step's own defaults (shown
+# below) for anything omitted, so this file can be trimmed down or skipped
+# (`--config` not passed) entirely.
+
+qc:
+  min_genes: 200
+  min_cells: 3
+hvg:
+  n_top_genes: 2000
+pca:
+  n_comps: 50
+neighbors:
+  n_neighbors: 15
+cluster:
+  resolution: 1.0

@@ -24,8 +24,8 @@ md5sum -c checksums.txt --ignore-missing
 ```
 
 Also needs the 10x Cell Ranger ARC GRCh38-2020-A reference for `kb ref`
-(see `docs/usage.md` § One-time setup) — not committed either.
+(see the repo root `README.md` § One-time setup) — not committed either.
 
-`configs/example_config.yaml` expects these fastqs under `~/kb_python/data/`
+`configs/module0_config.yaml` expects these fastqs under `~/kb_python/data/`
 and the reference under `~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/`;
 adjust the paths there if you download them elsewhere.

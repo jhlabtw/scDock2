@@ -16,4 +16,14 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
-    command: ["--config", "configs/example_config.yaml"]
+    # Illustrative — same as the Dockerfile's CMD; edit configs/module0~3
+    # (or point --ligand_library elsewhere) to point at your own real files.
+    command:
+      [
+        "--module0_config", "configs/module0_config.yaml",
+        "--module1_config", "configs/module1_config.yaml",
+        "--module2_config", "configs/module2_config.yaml",
+        "--ligand_library", "/data/toy_ligands.sdf",
+        "--module3_config", "configs/module3_config.yaml",
+        "--output_dir", "/app/outputs",
+      ]

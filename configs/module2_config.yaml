@@ -1,0 +1,16 @@
+# module2 config — `run_module2.py --adata IN.h5ad --config configs/module2_config.yaml --output_dir OUT_DIR`
+#
+# Only replaces run_module2.py's own flags; the 4 real scripts it chains
+# (GRNinference.py / processDataAddGRN.py / RegVelo_analysis.py /
+# KeyTFidentification.py) still take plain CLI flags when run standalone —
+# unaffected by this file.
+
+tf_list_path: /path/to/tf_list.txt # flashSCENIC TF list
+feathers_path: # cisTarget ranking databases
+  - /path/to/db1.feather
+  - /path/to/db2.feather
+motif_path: /path/to/motifs.tbl # motif annotation
+species: human # human | mouse
+processing: true # run full QC/normalize/cluster in processDataAddGRN.py
+class_key: leiden # adata.obs column RegVelo_analysis.py colors its class-level plot by
+# top_n_tfs: 50   # optional — keep all identified TFs if omitted

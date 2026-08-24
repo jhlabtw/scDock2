@@ -1,8 +1,10 @@
-"""module0 core logic: fastq -> spliced/unspliced-quantified AnnData.
+#!/usr/bin/env python
+"""module0: fastq -> kb-python quantification (spliced/unspliced AnnData).
 
 Scope is deliberately narrow — module0 is *only* the kb-python
-quantification step. QC/normalize/clustering live in module1, which is
-what actually does the single-cell analysis on the AnnData this produces.
+quantification step. QC/normalize/clustering live in module1
+(`run_module1.py`), which does the actual single-cell analysis on the
+AnnData this produces.
 
 Mirrors the manually-verified workflow this was built from:
 
@@ -19,19 +21,24 @@ Mirrors the manually-verified workflow this was built from:
 
 Steps 1-2 shell out to the `kb` CLI (from the `kb-python` package) instead
 of calling its internal Python API, so the exact commands stay identical
-to the ones that were manually run and confirmed to work — see
-`docs/usage.md` for the one-time reference/example-data download steps
+to the ones that were manually run and confirmed to work — see the repo
+root `README.md` for the one-time reference/example-data download steps
 that need to happen before this runs.
+
+Example:
+    python run_module0.py --config configs/module0_config.yaml -o module0_raw.h5ad
 """
 
 from __future__ import annotations
 
+import argparse
 import logging
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import anndata as ad
+import yaml
 
 logger = logging.getLogger(__name__)
 
@@ -123,10 +130,10 @@ def run_kb_count(
                 `fastqs` must already be in the order `kb count` expects
                 (R1/R2 pairs, one pair per lane, e.g.
                 `[L001_R1, L001_R2, L002_R1, L002_R2]`).
-    reference : the `module0.reference` config (for `index_path`,
-                `t2g_path`, `t2c_cdna`, `t2c_nascent`).
-    config    : the `module0.kb_count` config (technology, filter,
-                threads, memory, workflow, h5ad/cellranger flags, ...).
+    reference : the `reference` config (for `index_path`, `t2g_path`,
+                `t2c_cdna`, `t2c_nascent`).
+    config    : the `kb_count` config (technology, filter, threads, memory,
+                workflow, h5ad/cellranger flags, ...).
 
     Returns
     -------
@@ -206,16 +213,16 @@ def concat_samples(sample_adatas: dict[str, Any]) -> Any:
 
 
 def quantifyRNA(config: dict[str, Any]) -> Any:
-    """Module0 entry point called by `pipeline.py`.
+    """module0's entry point.
 
-    Expected `config` (the `module0` section of the pipeline config):
-    `reference` (kb ref params), `kb_count` (kb count params + a
-    `samples` list) — see `configs/default_config.yaml`.
+    Expected `config`: `reference` (kb ref params) + `kb_count` (kb count
+    params + a `samples` list) — see `configs/module0_config.yaml`.
 
     Returns
     -------
     The raw, concatenated (spliced/unspliced-quantified, un-QC'd) AnnData
-    to hand off to module1 for the actual single-cell analysis.
+    to hand off to module1 (`run_module1.py`) for the actual single-cell
+    analysis.
     """
     reference_cfg = config["reference"]
     build_reference_index(reference_cfg)
@@ -227,3 +234,45 @@ def quantifyRNA(config: dict[str, Any]) -> Any:
         sample_adatas[sample["name"]] = load_raw_data(h5ad_path)
 
     return concat_samples(sample_adatas)
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="module0: fastq -> kb-python quantification (spliced/unspliced AnnData)."
+    )
+    parser.add_argument(
+        "--config", required=True,
+        help="Path to module0's config YAML (`reference` + `kb_count` sections, "
+        "see configs/module0_config.yaml).",
+    )
+    parser.add_argument(
+        "-o", "--output", required=True,
+        help="Path to write the concatenated output .h5ad to.",
+    )
+    parser.add_argument("-v", "--verbose", action="store_true", help="Enable debug-level logging.")
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+    with open(args.config) as f:
+        config = yaml.safe_load(f) or {}
+
+    adata = quantifyRNA(config)
+
+    output_path = _p(args.output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    adata.write_h5ad(output_path)
+    logger.info(
+        "module0 done. Wrote %s (%d cells x %d genes; obs['sample'] = %s)",
+        output_path, adata.n_obs, adata.n_vars, sorted(adata.obs["sample"].unique()),
+    )
+
+
+if __name__ == "__main__":
+    main()

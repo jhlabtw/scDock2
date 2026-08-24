@@ -17,12 +17,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3-pip git \
     && rm -rf /var/lib/apt/lists/*
 
-# Ubuntu 22.04's apt-shipped pip (22.0.2) + setuptools (59.6.0) predate PEP 660
-# and cannot build editable installs ("missing the 'build_editable' hook"),
-# which is what was breaking `pip3 install -e .` below. Upgrade both before
-# installing anything else.
-RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel
-
 WORKDIR /app
 
 # --- python deps (cache-friendly: copy requirements first) -------------
@@ -30,8 +24,18 @@ COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt
 
 # --- app code ------------------------------------------------------------
+# Not pip-installed — `scripts/` is a plain directory of standalone
+# scripts (run_module0.py ~ run_module3.py, chained by run_pipeline.py),
+# not a packaged library. Nothing needs installing to run them.
 COPY . .
-RUN pip3 install --no-cache-dir -e .
 
-ENTRYPOINT ["python3", "-m", "scdock2.cli"]
-CMD ["--config", "configs/default_config.yaml"]
+# CMD's paths are placeholders (mirroring the shape of configs/module0~3),
+# same as before — `docker run scdock2 --module0_config ... --ligand_library
+# your/real/path.sdf ...` overrides them with real ones.
+ENTRYPOINT ["python3", "scripts/run_pipeline.py"]
+CMD ["--module0_config", "configs/module0_config.yaml", \
+     "--module1_config", "configs/module1_config.yaml", \
+     "--module2_config", "configs/module2_config.yaml", \
+     "--ligand_library", "/data/ligands/library.sdf", \
+     "--module3_config", "configs/module3_config.yaml", \
+     "--output_dir", "/app/outputs"]
