@@ -212,6 +212,42 @@ def concat_samples(sample_adatas: dict[str, Any]) -> Any:
     return ad.concat(sample_adatas, label="sample", index_unique="-")
 
 
+def attach_gene_symbols(adata: Any, t2g_path: str | Path) -> Any:
+    """Promote gene symbols to `adata.var_names`, keeping the Ensembl ID in `adata.var["gene_id"]`.
+
+    `kb count --h5ad` indexes `.var` by the bare (versioned) Ensembl gene ID, e.g.
+    "ENSG00000243485.5", with no other `.var` columns — fine for kb-python itself, but
+    every real downstream consumer works on gene symbols: module1's scType annotation
+    matches marker genes by symbol (an Ensembl ID matches nothing, silently zeroing every
+    cell type's score rather than raising), and module2's GRNinference.py already has to
+    detect and convert Ensembl IDs itself (`if "ENSG" in adata.var_names[0]:`, via a
+    `mygene` web lookup) because it can't assume this was done upstream.
+
+    `reference.t2g_path` (transcript -> gene ID -> gene symbol, written by `kb ref`) already
+    has this mapping on disk, in the same ID format `kb count` used to build `.var_names` —
+    no version-stripping or network call needed, unlike module2's `mygene` fallback for
+    inputs that skip this step. A gene with no symbol in `t2g_path` keeps its Ensembl ID
+    rather than being dropped, so nothing here can shrink `adata.n_vars`.
+    """
+    gene_id_to_symbol: dict[str, str] = {}
+    with open(_p(t2g_path)) as f:
+        for line in f:
+            fields = line.rstrip("\n").split("\t")
+            if len(fields) >= 3:
+                gene_id_to_symbol.setdefault(fields[1], fields[2])
+
+    adata.var["gene_id"] = adata.var_names.astype(str)
+    adata.var_names = [gene_id_to_symbol.get(g, g) for g in adata.var["gene_id"]]
+    adata.var_names_make_unique()
+
+    n_mapped = sum(1 for g in adata.var["gene_id"] if g in gene_id_to_symbol)
+    logger.info(
+        "Mapped %d/%d genes to symbols via %s (unmapped genes keep their Ensembl ID).",
+        n_mapped, adata.n_vars, t2g_path,
+    )
+    return adata
+
+
 def quantifyRNA(config: dict[str, Any]) -> Any:
     """module0's entry point.
 
@@ -222,7 +258,8 @@ def quantifyRNA(config: dict[str, Any]) -> Any:
     -------
     The raw, concatenated (spliced/unspliced-quantified, un-QC'd) AnnData
     to hand off to module1 (`run_module1.py`) for the actual single-cell
-    analysis.
+    analysis. `var_names` are gene symbols (see `attach_gene_symbols`), not
+    the raw Ensembl IDs `kb count` itself writes.
     """
     reference_cfg = config["reference"]
     build_reference_index(reference_cfg)
@@ -233,7 +270,8 @@ def quantifyRNA(config: dict[str, Any]) -> Any:
         h5ad_path = run_kb_count(sample, reference_cfg, kb_count_cfg)
         sample_adatas[sample["name"]] = load_raw_data(h5ad_path)
 
-    return concat_samples(sample_adatas)
+    adata = concat_samples(sample_adatas)
+    return attach_gene_symbols(adata, reference_cfg["t2g_path"])
 
 
 def parse_args() -> argparse.Namespace:

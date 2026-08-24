@@ -1,9 +1,21 @@
-# Mirrors /media/data1/PhD/ChingYaLin/NVIDIA_scDock2/Env_yml_files/20260717_regvelo_flashscenic_env.yml
-# (name kept as `scdock2` to match this repo). On top of the source env:
-#   - pyyaml       — scripts/moduleN/run_moduleN.py need this to read configs/*.yaml
-#   - kb-python     — module0's `kb ref`/`kb count` CLI calls (fastq -> h5ad)
-#   - torch/scvi-tools/cellrank/mygene — module2's GRNinference.py /
-#     processDataAddGRN.py / RegVelo_analysis.py scripts
+# scDock2 environment (CPU: module0/1/2/3). Sole environment definition for the
+# non-GPU-pipeline parts of the project — there is no Dockerfile/requirements.txt
+# anymore; `conda env create -f environment.yml` is the only supported way to run
+# module0/1/2/3. (module1's GPU backend is separate: see docker-compose.gpu.yaml.)
+#
+# Every version below is pinned to what was actually installed and verified working
+# in the local `sc_veloscenic_env` / `regvelo_pure_env` conda envs, not "whatever
+# conda/pip resolves today" — a clean-room install previously landed on anndata
+# 0.13.2 where every archived result was produced on 0.11.4, along with numpy
+# 2.5.2, scipy 1.18.0 and numba 0.67.0. regvelo/scvi-tools/cellrank/torch in
+# particular have narrow, mutually-pinned version ranges (regvelo requires
+# scvi-tools<1.2.1 and torch<2.6.0), so letting either resolver pick the latest of
+# each unconstrained easily lands on an unresolvable/conflicting combination.
+#
+# Loosen a pin deliberately, not by leaving it out. This is also why module1's GPU
+# pipeline (rapids-singlecell, numpy==2.2.6, torch==2.11.0+cu128, scvi-tools==1.5.0.post1)
+# cannot share this environment: those versions directly violate regvelo's ceiling
+# above, so it stays in its own RAPIDS container instead (docker-compose.gpu.yaml).
 name: scdock2
 channels:
   - conda-forge
@@ -13,25 +25,25 @@ dependencies:
   - python=3.10.16 # RegVelo 與 scVelo 通常在 Python 3.9 或 3.10 下運行最穩定
   - pip
   - ipykernel # 讓 Jupyter 能夠識別此環境的核心
-  - numpy
-  - scipy
-  - pandas
-  - matplotlib
-  - seaborn
-  - scikit-learn
-  - scanpy # 單細胞分析核心套件
-  - anndata
-  - pyarrow
-  - pyyaml
+  - numpy=1.26.4
+  - scipy=1.15.2
+  - pandas=2.2.3
+  - matplotlib=3.10.1
+  - seaborn=0.13.2
+  - scikit-learn=1.6.1
+  - scanpy=1.10.4 # 單細胞分析核心套件
+  - anndata=0.11.4
+  - pyarrow=20.0.0
+  - pyyaml=6.0.3 # scripts/moduleN/run_moduleN.py 用這個讀 configs/*.yaml
   - pip:
-      - scvelo # 速率分析基礎套件
-      - regvelo # 目標套件
-      - fastparquet
-      - igraph
-      - leidenalg
-      - flashscenic
-      - kb-python # module0: kb ref / kb count (fastq -> spliced/unspliced h5ad)
-      - torch # module2: RegVelo_analysis.py (REGVELOVI is a torch/scvi-tools model)
-      - scvi-tools # module2: RegVelo_analysis.py
-      - cellrank # module2: RegVelo_analysis.py
-      - mygene # module2: GRNinference.py (Ensembl ID -> gene symbol)
+      - scvelo==0.3.4 # 速率分析基礎套件
+      - regvelo==0.4.2 # 目標套件
+      - fastparquet==2026.5.0
+      - igraph==1.0.0
+      - leidenalg==0.12.0
+      - flashscenic==0.2.0
+      - kb-python==0.30.2 # module0: kb ref / kb count (fastq -> spliced/unspliced h5ad)
+      - torch==2.5.1 # module2: RegVelo_analysis.py (REGVELOVI is a torch/scvi-tools model)
+      - scvi-tools==1.2.0 # module2: RegVelo_analysis.py
+      - cellrank==2.0.7 # module2: RegVelo_analysis.py
+      - mygene==3.2.2 # module2: GRNinference.py (Ensembl ID -> gene symbol)

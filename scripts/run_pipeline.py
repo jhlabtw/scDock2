@@ -14,7 +14,7 @@ Output layout under --output_dir:
     module0_raw.h5ad
     module1_processed.h5ad
     module2/04_key_tf_identification/key_TF_table.csv   (+ module2's other subfolders)
-    ranked_candidates.csv
+    ranked_candidates.csv   (skipped along with module3 -- see --skip_module3 below)
     pipeline_timing.txt
 
 Example:
@@ -24,6 +24,21 @@ Example:
         --module2_config configs/module2_config.yaml \\
         --ligand_library ligands/library.sdf \\
         --module3_config configs/module3_config.yaml \\
+        --output_dir outputs/run1
+
+module3's `map_genes_to_structures`/`load_ligand_library`/`dock_one` are still
+`NotImplementedError` placeholders (no real docking engine wired up yet), so
+running this end-to-end today means either passing a --ligand_library anyway
+(the run will fail at module3, by design -- there is nothing to skip past
+that isn't also a sign the engine got implemented) or passing --skip_module3,
+which drops module3 from the chain entirely and stops after module2's
+key_TF_table.csv -- --ligand_library/--module3_config are then not needed and
+ranked_candidates.csv is not written:
+    python run_pipeline.py \\
+        --module0_config configs/module0_config.yaml \\
+        --module1_config configs/module1_config.yaml \\
+        --module2_config configs/module2_config.yaml \\
+        --skip_module3 \\
         --output_dir outputs/run1
 """
 
@@ -56,15 +71,28 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--module2_config", required=True, help="Path to module2's config YAML.")
     # module3
-    parser.add_argument("--ligand_library", required=True, help="Path to the ligand library file (module3).")
+    parser.add_argument(
+        "--skip_module3", action="store_true",
+        help="Drop module3 from the chain and stop after module2's key_TF_table.csv. "
+        "module3 is still a NotImplementedError placeholder (no real docking engine "
+        "wired up), so without this flag a full run always fails at that last step. "
+        "--ligand_library/--module3_config/ranked_candidates.csv don't apply when set.",
+    )
+    parser.add_argument(
+        "--ligand_library",
+        help="Path to the ligand library file (module3). Required unless --skip_module3.",
+    )
     parser.add_argument(
         "--module3_config",
-        help="Path to module3's config YAML (optional — `top_k` defaults to 10 if omitted).",
+        help="Path to module3's config YAML (optional — `top_k` defaults to 10 if omitted). Ignored with --skip_module3.",
     )
     parser.add_argument("--output_dir", required=True, help="Base directory for all outputs (see module docstring).")
     parser.add_argument("--python", default=sys.executable, help="Python executable to use for each step.")
     parser.add_argument("-v", "--verbose", action="store_true", help="Pass -v/--verbose through to each step.")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not args.skip_module3 and not args.ligand_library:
+        parser.error("--ligand_library is required unless --skip_module3 is set.")
+    return args
 
 
 def format_duration(seconds: float) -> str:
@@ -101,7 +129,7 @@ def main() -> None:
     module0_out = os.path.join(output_dir, "module0_raw.h5ad")
     module1_out = os.path.join(output_dir, "module1_processed.h5ad")
     module2_dir = os.path.join(output_dir, "module2")
-    ranked_out = os.path.join(output_dir, "ranked_candidates.csv")
+    ranked_out = None if args.skip_module3 else os.path.join(output_dir, "ranked_candidates.csv")
 
     timings = {}
     pipeline_start = time.perf_counter()
@@ -126,16 +154,22 @@ def main() -> None:
         timings["module2"] = run_step("3/4 module2", module2_cmd)
 
         key_tf_table = os.path.join(module2_dir, KEY_TF_TABLE_RELPATH)
-        module3_cmd = [
-            args.python, RUN_MODULE3,
-            "-i", key_tf_table,
-            "-l", args.ligand_library,
-            "-o", ranked_out,
-            *verbose_flag,
-        ]
-        if args.module3_config:
-            module3_cmd += ["--config", args.module3_config]
-        timings["module3"] = run_step("4/4 module3", module3_cmd)
+        if args.skip_module3:
+            print(
+                "\n[4/4 module3] Skipped (--skip_module3) -- map_genes_to_structures/"
+                "load_ligand_library/dock_one are still NotImplementedError placeholders."
+            )
+        else:
+            module3_cmd = [
+                args.python, RUN_MODULE3,
+                "-i", key_tf_table,
+                "-l", args.ligand_library,
+                "-o", ranked_out,
+                *verbose_flag,
+            ]
+            if args.module3_config:
+                module3_cmd += ["--config", args.module3_config]
+            timings["module3"] = run_step("4/4 module3", module3_cmd)
     except RuntimeError as e:
         print(f"\n{e}")
         sys.exit(1)
@@ -153,7 +187,10 @@ def main() -> None:
             f.write(f"{step_name}: {elapsed:.2f}s ({format_duration(elapsed)})\n")
         f.write(f"Total: {total_elapsed:.2f}s ({format_duration(total_elapsed)})\n")
 
-    print(f"\nDone. Final ranked candidates: {ranked_out}")
+    if ranked_out:
+        print(f"\nDone. Final ranked candidates: {ranked_out}")
+    else:
+        print(f"\nDone (module3 skipped). Final candidate list: {key_tf_table}")
     print(f"Timing report saved to {report_path}")
 
 

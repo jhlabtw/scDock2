@@ -1,0 +1,129 @@
+# module1's GPU environment. Independent of everything else in this repo — module0/2/3
+# run in the `environment.yml` conda env on the host; only module1's GPU backend needs
+# this container, because rapids-singlecell/cuML/cuGraph/CuPy are not pip/conda-installable
+# outside a RAPIDS build, and their versions are pinned against a set that directly
+# conflicts with module2's regvelo/scvi-tools/torch pins (see environment.yml's header).
+#
+# Not meant to be driven by hand: `scripts/module1/run_module1.py` starts this service
+# itself (`docker compose -f docker-compose.gpu.yaml up -d --wait`) and `exec`s the GPU
+# pipeline inside it. Manual use, e.g. to poke at the environment or re-run with a
+# hand-written config:
+#
+#   docker compose -f docker-compose.gpu.yaml up -d
+#   docker compose -f docker-compose.gpu.yaml exec backend bash
+#
+# Then, inside the container:
+#   SCDOCK_CONFIG=/work/scripts/module1/config.yaml \
+#       python -u /work/scripts/module1/scDock2_gpu.py
+#
+# Point Load_QC_input_files at /data and output_dir at /out; both are separate mounts, so
+# nothing a run produces lands among the tracked files.
+#
+# This is the environment scDock2_gpu.py was measured on upstream. The pinned
+# EXTRA_PIP_PACKAGES list is not decoration -- three of those pins exist because the
+# unpinned version breaks. See scripts/module1/GPU_ENVIRONMENT.md before changing any of them.
+
+services:
+  backend:
+    # 25.10, not 25.06: rapids-singlecell >= 0.14.0 calls
+    # Graph.from_cudf_edgelist(vertices=...), which cugraph 25.06 does not have, and both
+    # rsc.tl.leiden and rsc.tl.louvain go through it -- so on 25.06 there is no working
+    # GPU clustering path at all.
+    #
+    # cuda12, not cuda13: every cuda13 tag needs a driver newer than 565.57.01, which caps
+    # at CUDA 12.7. This, not any package problem, is why torch has to be a cu12 build.
+    image: rapidsai/notebooks:25.10-cuda12-py3.12
+    pull_policy: always
+    ulimits:
+      memlock: -1
+      stack: 67108864
+    shm_size: 1g
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      # Two libraries each ship twice, once from conda and once from pip, and in both cases
+      # the wrong copy loads first.
+      #
+      # NCCL: both RAPIDS and torch ship one and whichever loads first wins. anndata imports
+      # torch eagerly, so without this the failure depends on import order -- importing
+      # anndata first worked, importing cugraph first crashed.
+      #
+      # nvJitLink: RAPIDS builds libcusparse 12.5.10 against libnvJitLink 12.9.86, while
+      # torch 2.11+cu128 drags in nvidia-nvjitlink-cu12 12.8.93 and the pip copy wins the
+      # search. Without conda's copy in front, `import cuml` dies on a fresh pull with
+      # "libcusparse.so.12: undefined symbol: __nvJitLinkGetErrorLogSize_12_9".
+      LD_PRELOAD: "/opt/conda/lib/libnvJitLink.so.12:/opt/conda/lib/python3.12/site-packages/nvidia/nccl/lib/libnccl.so.2"
+      EXTRA_PIP_PACKAGES: >-
+        rapids-singlecell==0.14.0
+        scanpy==1.11.1
+        anndata==0.11.4
+        numpy==2.2.6
+        pandas==2.2.3
+        scipy==1.15.3
+        scikit-learn==1.5.2
+        scikit-image==0.25.2
+        scikit-misc==0.5.1
+        statsmodels==0.14.4
+        igraph==1.0.0
+        leidenalg==0.12.0
+        liana==1.8.1
+        harmonypy==2.0.0
+        openpyxl==3.1.5
+        matplotlib==3.10.3
+        seaborn==0.13.2
+        umap-learn==0.5.7
+        pynndescent==0.5.13
+        numba==0.61.2
+        llvmlite==0.44.0
+        h5py==3.13.0
+        zarr==2.18.7
+        numcodecs==0.15.1
+        natsort==8.4.0
+        joblib==1.5.1
+        threadpoolctl==3.6.0
+        tqdm==4.67.1
+        networkx==3.4.2
+        patsy==1.0.1
+        array-api-compat==1.12.0
+        lazy-loader==0.4
+        legacy-api-wrap==1.4.1
+        session-info2==0.1.2
+        docrep==0.3.2
+        deprecated==1.2.18
+        wrapt==1.17.2
+        contourpy==1.3.2
+        cycler==0.12.1
+        fonttools==4.58.0
+        kiwisolver==1.4.8
+        pillow==11.2.1
+        imageio==2.37.0
+        tifffile==2025.5.10
+        tzdata==2025.2
+        wget==3.2
+        --extra-index-url https://download.pytorch.org/whl/cu128
+        torch==2.11.0+cu128
+        scvi-tools==1.5.0.post1
+    # No ports: this service is only ever driven non-interactively via `docker compose
+    # exec` from run_module1.py (or by hand per the header comment above), so there is
+    # nothing on the host that needs to reach into the container over the network.
+    # `command: sleep infinity` below also means JupyterLab is never actually started, so a
+    # published 8888 would have had nothing listening on it anyway.
+    volumes:
+      # the clone of this repository -- scripts/module1/scDock2_gpu.py lives
+      # at /work/scripts/module1/scDock2_gpu.py inside the container
+      - ./:/work
+      # your data, read-only
+      - ${SCDOCK_DATA:-./data}:/data:ro
+      # where runs write. Without it the only writable mount was the checkout itself, so
+      # output_dir landed among the tracked files. Point output_dir at /out.
+      - ${SCDOCK_OUT:-./runs}:/out
+    user: root
+    working_dir: /work
+    entrypoint: ["/home/rapids/entrypoint.sh"]
+    command: sleep infinity
+    restart: unless-stopped

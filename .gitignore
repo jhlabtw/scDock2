@@ -20,6 +20,11 @@ env/
 # Data / outputs (keep toy_dataset tracked, ignore generated results)
 outputs/
 results/
+
+# module1 GPU backend (docker-compose.gpu.yaml)
+/data/                      # ${SCDOCK_DATA} default mount -- your real input data, not toy_dataset
+/runs/                      # ${SCDOCK_OUT} default mount
+.module1_gpu_run_*/         # run_module1.py's staging dirs (self-cleaning; left behind only if it crashed)
 *.h5ad
 *.log
 *.ckpt

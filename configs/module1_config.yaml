@@ -1,16 +1,144 @@
 # module1 config — `run_module1.py --config configs/module1_config.yaml -i IN.h5ad -o OUT.h5ad`
-# Optional: run_module1.py falls back to each step's own defaults (shown
-# below) for anything omitted, so this file can be trimmed down or skipped
-# (`--config` not passed) entirely.
+# Optional: omitting --config runs scDock2_gpu.py's own defaults (shown below).
+#
+# Unlike module0/2/3, this schema is NOT nested short keys -- it's the flat key naming
+# scDock2_gpu.py itself reads (Section_key), unchanged from upstream, so this file can be
+# handed straight to the GPU pipeline. Two keys are the exception: Load_QC_input_files and
+# output_dir are overwritten by run_module1.py at run time (from -i/-o), because the
+# pipeline runs inside the GPU container where paths differ from the host's. Anything set
+# for them here is ignored under run_module1.py; they only matter when scDock2_gpu.py is
+# invoked directly (see docker-compose.gpu.yaml's header).
+#
+# The values below are the mouse/kidney defaults this pipeline was developed against
+# (GSE218563) -- inherited as-is from upstream. For a different dataset, at minimum change
+# Load_QC_species, Run_LIANA_resource and Markers_Annotation_tissue_type together (species
+# and the LIANA resource must agree, or the run raises).
 
-qc:
-  min_genes: 200
-  min_cells: 3
-hvg:
-  n_top_genes: 2000
-pca:
-  n_comps: 50
-neighbors:
-  n_neighbors: 15
-cluster:
-  resolution: 1.0
+# ── Output ──────────────────────────────────────────────────────────────────
+output_dir: "./output_v2"  # [string] Overwritten by run_module1.py from -o. Only read when scDock2_gpu.py is run directly.
+Output_save_h5ad: true     # [boolean] Write adata_annotated_sctype.h5ad, the annotated object. It is the largest artifact a run produces (several GB on a large dataset). obs_annotated.csv.gz is written either way. Default true.
+Output_png_dpi: 300        # [integer] Raster resolution for every figure, both the PNG written beside each PDF and scanpy's own PNGs. Default 300.
+
+# ── Input / QC ──────────────────────────────────────────────────────────────
+Load_QC_input_files: "./data/raw"               # [string] Overwritten by run_module1.py from -i (forced to Load_QC_input_type: "h5ad"). Only read when scDock2_gpu.py is run directly.
+Load_QC_input_type: "multi10x"                  # [string] Input format. "10x" (one sample), "multi10x" (one subdirectory per sample), "h5ad", "h5" or "txt". Default "multi10x".
+Load_QC_species: "mouse"                        # [string] "mouse" or "human". Sets the mitochondrial gene prefix. Default "mouse".
+Load_QC_min_features: 200                       # [integer] Minimum detected genes per cell. Default 200.
+Load_QC_max_features: null                      # [integer/null] Maximum detected genes per cell, a crude doublet filter. null = no upper bound. Default null.
+Load_QC_min_cells: 3                            # [integer] Minimum number of cells a gene must be detected in. Default 3.
+Load_QC_max_mito: 0.1                           # [float] Maximum mitochondrial fraction, 0-1 (0.1 = 10%). Default 0.1.
+Load_QC_metadata_file: null                     # [string/null] Path to a sample metadata CSV. The first column holds the sample name and the remaining columns are added to adata.obs. null = no metadata join. Default null.
+Load_QC_verbose: 2                              # [integer] Scanpy verbosity. 0 = errors, 1 = errors and warnings, 2 = info, 3 = debug. Default 2.
+Load_QC_max_samples: null                       # [integer/null] Use only the first N samples. null = all. Default null.
+Load_QC_specific_samples: null                  # [list/null] Use only these samples, e.g. ["S1", "S2"]. null = follow max_samples. Default null.
+Load_QC_gpu_preprocessing: true                 # [boolean] Run QC and normalization on the GPU as well, rather than only from PCA onward. Only the single-file QC path is accelerated; the per-sample 10x path stays on CPU. Ignored when representation_method is "scvi". Default true.
+Load_QC_counts_layer: null                      # [string/null] h5ad input only: name of a layer holding raw integer counts, promoted to X on load. Use it when X holds processed values, since every stage assumes X holds counts. null = X already holds counts. Default null.
+Load_QC_sample_key: null                        # [string/null] h5ad input only: the obs column to use as the per-sample key. Everything per-sample downstream reads this column. null = use an existing "sample" or "Sample" column. Default null.
+Load_QC_feature_types: "Gene Expression"        # [string/list/null] Keep only features whose var["feature_types"] matches. Drops antibody-capture, hashing and CRISPR features that would otherwise be treated as genes. No-op when var lacks the column. null = keep everything. Default "Gene Expression".
+
+# ── Normalization ───────────────────────────────────────────────────────────
+Normalization_Scale_normalization_method: "LogNormalize"  # [string] "LogNormalize" or "RC". Default "LogNormalize".
+Normalization_Scale_scale_factor: 10000                   # [integer] Target sum per cell for LogNormalize. Default 10000.
+Normalization_Scale_hvg_method: "vst"                     # [string] Highly variable gene method. "vst", "mean.var.plot" or "dispersion". Default "vst".
+Normalization_Scale_nVariableFeatures: 2000               # [integer] Number of highly variable genes. Default 2000.
+Normalization_Scale_scale_max: 10                         # [integer] Clip value after scaling. Default 10.
+
+# ── Dimensionality Reduction / Clustering ───────────────────────────────────
+DR_Cluster_seed: 42                        # [integer] Random seed for PCA, UMAP and clustering. Default 42.
+DR_Cluster_dims: 50  # [integer/auto] Number of principal components used to build the neighbour graph. An integer sets it manually; "auto" uses the geometric elbow of the scree curve, which tends to underestimate. Default 50, matching scanpy's default of computing 50 components and using all of them.
+DR_Cluster_k_param: 20                     # [integer] Number of neighbours in the KNN graph. Default 20.
+DR_Cluster_resolution: 1.0                 # [float] Clustering resolution. Higher gives more clusters. Usual working range 0.4-1.4. Default 1.0.
+DR_Cluster_clustering_algorithm: "leiden"  # [string] "leiden" or "louvain". Default "leiden".
+DR_Cluster_reduction_method: "umap"        # [string] Embedding for visualisation. "umap" or "tsne". Default "umap".
+DR_Cluster_umap_min_dist: null             # [float/null] UMAP min_dist, how tightly points may pack. null = the backend's own default. Default null.
+DR_Cluster_umap_spread: null               # [float/null] UMAP spread, the scale of the embedded points. Read together with min_dist. null = backend default. Default null.
+DR_Cluster_umap_n_components: null         # [integer/null] Number of UMAP dimensions. null = backend default. Only the first two are plotted. Default null.
+DR_Cluster_umap_init_pos: null             # [string/null] UMAP initialisation. The CPU and GPU backends default differently, so set it explicitly to make their embeddings comparable. Clustering is unaffected either way. null = backend default. Default null.
+DR_Cluster_tsne_perplexity: null           # [float/null] tSNE perplexity. Only read when reduction_method is "tsne". null = backend default. Default null.
+DR_Cluster_tsne_learning_rate: null        # [float/null] tSNE learning rate. The CPU and GPU backends default differently. Only read when reduction_method is "tsne". null = backend default. Default null.
+DR_Cluster_representation_method: "pca"    # [string] What the neighbour graph is built on. "pca" runs PCA and clusters on X_pca. "scvi" trains a variational autoencoder on the raw counts and clusters on the latent space instead, which needs scvi-tools and torch installed and cannot be combined with Harmony. The SCVI_* keys below are read only under "scvi". Default "pca".
+DR_Cluster_leiden_backend: "gpu"           # [string] GPU pipeline only. "gpu" = cuGraph, with a fixed iteration count; "cpu" = igraph on the GPU-built graph, run to convergence. Requires RAPIDS >= 25.10. Default "gpu".
+DR_Cluster_leiden_flavor: "igraph"         # [string] Scanpy Leiden flavour for the CPU path. "igraph" or "leidenalg". Default "igraph".
+DR_Cluster_leiden_directed: false          # [boolean] Treat the neighbour graph as directed on the CPU path. Must be false with flavor "igraph". Default false.
+DR_Cluster_leiden_n_iterations:            # [integer/mapping] Leiden iterations, per backend, because the two cannot take the same value.
+  scanpy: -1                               #   -1 = run to convergence.
+  rapids: 100                              #   cuGraph needs a fixed count (>= 5) and cannot take -1.
+                                           # A single integer is also accepted and applies to both.
+
+# ── Batch correction (Integration) ──────────────────────────────────────────
+Run_Integration_run_integration: false  # [boolean] Enable batch correction. Default false.
+Run_Integration_method: "harmony"       # [string] Only "harmony" is supported. Default "harmony".
+Run_Integration_group_by: "sample"      # [string] The obs column to correct across. Default "sample".
+Run_Integration_dims: auto              # [integer/auto] Principal components passed to Harmony and to neighbors afterwards. auto = follow DR_Cluster_dims. Default auto.
+Run_Integration_harmony_theta:          # [float/null] Harmony diversity-clustering penalty. Higher corrects harder and risks mixing populations that genuinely differ. null = harmonypy's default. Only read when method is "harmony".
+Run_Integration_harmony_max_iter:       # [integer/null] Harmony iteration cap. Raise it when the log shows Harmony stopping without converging. null = harmonypy's default. Only read when method is "harmony".
+Run_Integration_harmony_nclust:         # [integer/null] Number of soft clusters Harmony fits. null = harmonypy picks from the cell count. Only read when method is "harmony".
+Run_Integration_resolution: auto        # [float/auto] Clustering resolution after integration. auto = follow DR_Cluster_resolution, so toggling integration changes only the representation. An explicit float overrides it. Default auto.
+
+# ── Annotation ──────────────────────────────────────────────────────────────
+Markers_Annotation_tissue_type: "Kidney"      # [string] Tissue to score against. Must match a tissueType in sctype_marker_db.xlsx. Default "Kidney".
+Markers_Annotation_top_n: 150                 # [integer] Top N marker genes per cluster kept in markers.csv. Reaches the labels only under scoring_method "marker_overlap". Default 150.
+Markers_Annotation_logfc_threshold: 0.2       # [float] Minimum log2FC for a gene to enter markers.csv. Reaches the labels only under scoring_method "marker_overlap". Default 0.2.
+Markers_Annotation_min_pct: 0.01              # [float] Minimum fraction of cells expressing a gene for it to enter markers.csv. Default 0.01.
+Markers_Annotation_test_use: "wilcox"         # [string] Differential expression test. "wilcox", "t" or "logreg". Default "wilcox".
+Markers_Annotation_only_pos: true             # [boolean] Keep only positive markers. Reaches the labels only under scoring_method "marker_overlap". Default true.
+Markers_Annotation_label_column: "cell_type"  # [string] The obs column the annotation is written to. Default "cell_type".
+Markers_Annotation_scoring_method: "sctype"   # [string] How a cluster is matched to a cell type. "sctype" scores the expression matrix directly, summing per-cell scores over the cluster. "marker_overlap" uses the set overlap between the cluster's top-N markers and each marker list, ignoring expression level. Default "sctype".
+Markers_Annotation_margin_warn: 0.10          # [float] Warn when the winning cell type beats the runner-up by less than this fraction of the winning score. Every run writes sctype_margins.csv and adds cell_type_margin and cell_type_runner_up to obs regardless; labels are never changed. 0 silences the warning. Default 0.10.
+Markers_Annotation_unknown_rule: true         # [boolean] Apply scType's unknown rule, relabelling a cluster "Unknown" when its winning score is too low. false always uses the highest-scoring type. Default true.
+Markers_Annotation_unknown_fraction: 0.25     # [float] The threshold that rule uses, as a score per cell: a cluster becomes "Unknown" when winner_score < n_cells * this. Lower it to name more clusters. Default 0.25.
+
+# ── Visualization ───────────────────────────────────────────────────────────
+DR_Plot_pt_size: 8            # [float] Point size in the embedding plot. Default 8.
+DR_Plot_width: 8              # [float] Figure width in inches. Default 8.
+DR_Plot_height: 6             # [float] Figure height in inches. Default 6.
+DR_Plot_alpha: 1.0            # [float] Point transparency, 0-1. Default 1.0.
+DR_Plot_label_size: 7         # [float] Font size of the group labels. Default 7.
+DR_Plot_group_by: null        # [string/null] The obs column used to colour the plot. null = use Markers_Annotation_label_column. Default null.
+DR_Plot_label: true           # [boolean] Draw group labels on the plot. Default true.
+DR_Plot_label_color: "black"  # [string] Label text colour. Default "black".
+DR_Plot_label_box: false      # [boolean] Draw a box behind each label. Default false.
+
+# ── LIANA ───────────────────────────────────────────────────────────────────
+Run_LIANA_run_liana: true              # [boolean] Run stage 6, cell-cell communication. false stops after annotation. Default true.
+Run_LIANA_resource: "mouseconsensus"   # [string] Ligand-receptor resource. "mouseconsensus" for mouse, "consensus" for human. Must match Load_QC_species. Default "mouseconsensus".
+Run_LIANA_groupby: "cell_type"         # [string] The obs column holding the labels used as sender and receiver groups. Default "cell_type".
+Run_LIANA_expr_prop: 0.1               # [float] Minimum fraction of a group expressing a ligand or receptor. Default 0.1.
+Run_LIANA_min_cells: 10                # [integer] Minimum cells per group for that group to be tested. Default 10.
+Run_LIANA_n_perms: 1000                # [integer] Permutations in the significance test. Default 1000.
+Run_LIANA_magnitude_threshold: 0.05    # [float] Keep interactions with magnitude_rank below this. Default 0.05.
+Run_LIANA_specificity_threshold: null  # [float/null] Additionally require specificity_rank below this. null = filter on magnitude_rank alone, matching the LIANA+ default. Read only on the single-group path. Default null.
+Run_LIANA_top_n: 20                    # [integer] Number of top interactions drawn in the single-group bubble, and the same set written to top{N}_LR_singleGroup.csv and docking_protein_list.csv/.txt. Default 20.
+Run_LIANA_source_labels: null          # [list/null] Restrict to these sender cell types, e.g. ["Mesangial cell"]. null = all. Default null.
+Run_LIANA_circle_min_edge: auto        # [integer/auto] Minimum number of significant interactions before a sender-receiver arrow is drawn in the circle plot. auto keeps the busiest quarter of edges in the multi-group panels and every edge with at least one significant interaction in the single-group plot. An integer overrides both. Default auto.
+Run_LIANA_target_labels: null          # [list/null] Restrict to these receiver cell types. null = all. Default null.
+Run_LIANA_multigroup: true             # [boolean] Compare conditions rather than running once over all cells. Exactly two groups produce the diff table and comparison bubble; three or more are run separately and concatenated. Falls back to single-group when group_key is absent from obs -- BUT ONLY once past the check on the next two lines: with Run_LIANA_comparison_type "directional" (the shipped default), true here still raises if Run_LIANA_groups isn't set, even on a dataset with no "group" column at all, because that check runs before obs is ever consulted. A dataset without a real case/control split (e.g. plain replicate samples, no experimental groups) needs this set to false, not left at the default. Default true.
+Run_LIANA_group_key: "group"           # [string] The obs column holding the condition labels. Default "group".
+Run_LIANA_groups: null                 # [list/null] Which values of group_key take part, e.g. ["Normal", "Tumor"]. Give exactly two to get the comparison. The order is group 1 then group 2: group 1 is the baseline, and a positive mag_diff means stronger in group 2. This list is also what picks the direction under comparison_type "directional", which keeps the pairs stronger in group 2 -- swap the two names to keep the other side. Required, not optional, whenever comparison_type is "directional": without it the order would come from however the input file happened to be sorted. null = every value present. Default null.
+Run_LIANA_multigroup_min_cells: 10     # [integer] Minimum cells of a cell type required in every group for that type to be kept in the comparison. Default 10.
+Run_LIANA_multigroup_top_n: 20         # [integer/null] Number of top L-R pairs, ranked by absolute between-group magnitude difference, drawn in the comparison bubble, and the same set written to top{N}_LR_multiGroup.csv and docking_protein_list.csv/.txt. Default 20.
+Run_LIANA_comparison_type: "directional"  # [string] How the two groups are ranked against each other. "absolute" keeps both directions and ranks by the size of the difference. "directional" keeps only the pairs stronger in group 2, the second entry of Run_LIANA_groups, and ranks by the signed difference; to rank the other direction, swap the two names in that list. Default "absolute", which is what a config predating this key falls back to.
+Run_LIANA_gpu_permutations: true       # [boolean] GPU pipeline only. Run the permutation test on the GPU, falling back to LIANA's own implementation when that is not possible. No-op on the CPU pipeline. Default true.
+Run_LIANA_reproducibility: false       # [boolean] Single-group runs only. After the pooled run, repeat LIANA once per sample and record how many samples each significant pair reappears in. Costs one LIANA run per sample. Default false.
+Run_LIANA_reproducibility_key: null    # [string/null] The obs column defining a sample for that count. null = "sample". Default null.
+Run_LIANA_reproducibility_min_cells: 50 # [integer] Samples with fewer cells than this are skipped in the per-sample repeat. Default 50.
+
+# ── scVI ────────────────────────────────────────────────────────────────────
+# Read only when DR_Cluster_representation_method is "scvi". A PCA run ignores every key
+# below and never imports scvi-tools or torch.
+SCVI_n_latent: 10                      # [integer] Latent dimensions, the scVI equivalent of DR_Cluster_dims. Default 10.
+SCVI_n_layers: 1                       # [integer] Hidden layers in the encoder and decoder. Default 1.
+SCVI_n_hidden: 128                     # [integer] Units per hidden layer. Default 128.
+SCVI_dropout_rate: 0.1                 # [float] Dropout during training. Default 0.1.
+SCVI_gene_likelihood: "nb"             # [string] Count likelihood. "nb", "zinb" or "poisson". Default "nb".
+SCVI_max_epochs: null                  # [integer/null] Hard epoch cap. null = scvi-tools picks from the cell count. The epochs actually run are recorded in scvi_training_summary.json. Default null.
+SCVI_early_stopping: true              # [boolean] Stop when the validation ELBO stops improving. Default true.
+SCVI_batch_size: 128                   # [integer] Minibatch size. Default 128.
+SCVI_batch_key: null                   # [string/null] The obs column scVI corrects for. null = no batch correction. Default null.
+SCVI_categorical_covariate_keys: null  # [list/null] Extra categorical covariates to condition on. Default null.
+SCVI_continuous_covariate_keys: null   # [list/null] Extra continuous covariates. Default null.
+SCVI_protected_biological_keys: ["group", "condition", "strain"]  # [list] Columns refused as a batch key, since correcting them away removes the biology the run is meant to measure. Default ["group", "condition", "strain"].
+SCVI_seed: 42                          # [integer] scVI's own seed. Pin it; results move between seeds. Default follows DR_Cluster_seed.
+SCVI_use_gpu: true                     # [boolean] Train on the GPU. Default true.
+SCVI_save_model: true                  # [boolean] Write the trained model directory. Default true.
+SCVI_compute_pca_baseline: false       # [boolean] Also compute X_pca in the same run, so a scVI arm and a PCA arm share one QC and HVG pass. Default false.

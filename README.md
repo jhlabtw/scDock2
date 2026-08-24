@@ -12,23 +12,29 @@ scDock2 將原本的 scDock 流程重新整理成一組可重現、可獨立執�
 scDock2/
 ├── scripts/
 │   ├── module0/      # run_module0.py（+ fresh-machine 測試指南）
-│   ├── module1/      # run_module1.py
+│   ├── module1/
+│   │   ├── run_module1.py    # wrapper：呼叫 GPU 容器，不自己做分析
+│   │   ├── scDock2_gpu.py    # 真正的實作（跑在 docker-compose.gpu.yaml 裡）
+│   │   ├── functions/        # scDock2_gpu.py 用的共用邏輯
+│   │   ├── sctype_marker_db.xlsx
+│   │   └── GPU_ENVIRONMENT.md  # module1 GPU 容器的細節、版本 pin 的理由
 │   ├── module2/      # run_module2.py + 4 支真的在跑的 script
 │   │                  #   （GRNinference.py / processDataAddGRN.py /
 │   │                  #    RegVelo_analysis.py / KeyTFidentification.py）
 │   ├── module3/      # run_module3.py
 │   └── run_pipeline.py   # 串 module0~3 跑完整條流程，放在 scripts/ 底下
-├── configs/          # 每個 module 各自的 YAML 設定檔
-├── examples/         # toy dataset，供快速測試/demo
-├── Dockerfile        # 打包整個執行環境（含 GPU / docking 相關依賴）
-└── docker-compose.yml
+├── configs/                  # 每個 module 各自的 YAML 設定檔
+├── examples/                 # toy dataset，供快速測試/demo
+├── environment.yml           # conda 環境定義（module0/1(wrapper)/2/3 共用；module1 的分析本身不在裡面）
+└── docker-compose.gpu.yaml   # module1 專用的 GPU 容器，跟 environment.yml 互不相通（見該檔案開頭註解）
 ```
 
 `scripts/` 底下沒有 `__init__.py`、沒有 `core.py`/`__init__.py` 的分層——每個
 module 一個資料夾，裡面就是平舖的 `.py` 檔，函式邏輯跟 CLI（`argparse` +
 `main()`）寫在同一支檔案裡，直接 `python scripts/moduleN/run_moduleN.py --help`
 就能看怎麼用，跟 module2 原本就有的
-`GRNinference.py`/`RegVelo_analysis.py` 等script 風格一致。
+`GRNinference.py`/`RegVelo_analysis.py` 等script 風格一致。module1 是唯一的例外，
+見下方「擴充 module」。
 
 ## Pipeline 概念
 
@@ -41,8 +47,13 @@ module 一個資料夾，裡面就是平舖的 `.py` 檔，函式邏輯跟 CLI�
    `--workflow nac`）把原始 fastq 定量成 spliced/unspliced 的 `.h5ad`
    （只做定量，不做 QC/clustering；見下方[一次性設定](#一次性設定reference--範例資料module0)的下載步驟）
 2. **module1**（[run_module1.py](scripts/module1/run_module1.py)）— 針對
-   module0 的 AnnData 做 single-cell analysis：QC → normalize → HVG → PCA →
-   clustering（scanpy）
+   module0 的 AnnData 做 single-cell analysis：QC → normalize → PCA → Leiden
+   clustering → scType 細胞型別 annotation → LIANA 細胞間通訊分析（GPU/
+   rapids-singlecell，真正的實作是
+   [scDock2_gpu.py](scripts/module1/scDock2_gpu.py)，
+   `run_module1.py` 只負責把它包成跟其他 module 一樣的 `-i/-o/--config` CLI；
+   詳見下方「擴充 module」跟 [GPU_ENVIRONMENT.md](scripts/module1/GPU_ENVIRONMENT.md)）。
+   module2 只吃它的 clustering 結果，annotation/LIANA 是附加產出，見下方「輸出」
 3. **module2**（[run_module2.py](scripts/module2/run_module2.py)）— 四支真的
    在跑的 script（[GRNinference.py](scripts/module2/GRNinference.py) 用
    flashSCENIC 推論 GRN
@@ -59,28 +70,16 @@ module 一個資料夾，裡面就是平舖的 `.py` 檔，函式邏輯跟 CLI�
 
 ## 快速開始
 
-### 使用 Docker（建議，含 GPU 依賴）
+`scripts/` 底下都是原始碼，不用 pip 安裝，裝好依賴後直接執行 `.py` 檔即可。
+`conda env create -f environment.yml` 是 module0/2/3 唯一支援的環境安裝方式，
+每個套件版本都鎖死在實際驗證過能動的組合（regvelo/scvi-tools/torch 之間的版本
+互相牽制得很緊，放寬任一個都可能解不出可安裝的組合，見檔案內註解）。
 
-```bash
-docker build -t scdock2 .
-docker run --rm --gpus all \
-    -v $(pwd)/examples/toy_dataset:/data \
-    -v $(pwd)/configs:/app/configs \
-    scdock2 \
-    --module0_config configs/module0_config.yaml \
-    --module1_config configs/module1_config.yaml \
-    --module2_config configs/module2_config.yaml \
-    --ligand_library /path/to/ligands.sdf \
-    --module3_config configs/module3_config.yaml \
-    --output_dir /app/outputs
-```
-
-（`docker-compose.yml`/`Dockerfile` 的 `CMD` 就是這行的樣板，`/path/to/...`
-換成你自己真正的 reference/TF-list/motif/ligand 檔案位置。）
-
-### 本地安裝
-
-`scripts/` 底下都是原始碼，不用 pip 安裝，裝好依賴後直接執行 `.py` 檔即可：
+module1 是例外：它的分析本身跑在另一個環境裡（見上面目錄結構跟
+[GPU_ENVIRONMENT.md](scripts/module1/GPU_ENVIRONMENT.md)），除了 conda env 之外，
+還需要主機上有 `docker`（含 compose plugin）跟一張可用的 GPU；
+`run_module1.py` 執行時會自動把 `docker-compose.gpu.yaml` 那個容器啟動起來，
+不用手動先 `docker compose up`。
 
 ```bash
 conda env create -f environment.yml
@@ -97,6 +96,16 @@ python scripts/run_pipeline.py \
     --module2_config configs/module2_config.yaml \
     --ligand_library ligands/library.sdf \
     --module3_config configs/module3_config.yaml \
+    --output_dir outputs/run1
+
+# module3 還是 NotImplementedError 佔位，上面那個指令目前一定會在最後一步失敗；
+# 只想跑到 module2（key_TF_table.csv）就加 --skip_module3，不用傳
+# --ligand_library/--module3_config：
+python scripts/run_pipeline.py \
+    --module0_config configs/module0_config.yaml \
+    --module1_config configs/module1_config.yaml \
+    --module2_config configs/module2_config.yaml \
+    --skip_module3 \
     --output_dir outputs/run1
 ```
 
@@ -136,7 +145,7 @@ cd 10x_arc_grch38_2020_a_2_0_0/ && gunzip genes.gtf.gz
 QC/normalize/clustering **不屬於** module0，那是 module1 的工作。
 
 `kb`/`kb-python` 已內建 kallisto/bustools 執行檔，所以
-`pip install kb-python`（已在 `requirements.txt`/`environment.yml` 裡）即可，
+`pip install kb-python`（已在 `environment.yml` 裡）即可，
 不需另外裝 kallisto/bustools。
 
 ## 設定檔
@@ -147,26 +156,40 @@ QC/normalize/clustering **不屬於** module0，那是 module1 的工作。
 | Module | Config | 內容 |
 | ------ | ------ | ---- |
 | module0 | [configs/module0_config.yaml](configs/module0_config.yaml)（必填） | `reference`（kb ref 參數）+ `kb_count`（kb count 參數 + `samples` 清單）。 |
-| module1 | [configs/module1_config.yaml](configs/module1_config.yaml)（選填） | `qc` / `hvg` / `pca` / `neighbors` / `cluster` 參數（scanpy）；省略的話用各步驟自己的預設值。 |
+| module1 | [configs/module1_config.yaml](configs/module1_config.yaml)（選填） | `scDock2_gpu.py` 自己的扁平 key schema（`Load_QC_*`/`DR_Cluster_*`/`Markers_Annotation_*`/`Run_LIANA_*`……），跟其他 module 的巢狀短 key 風格不同，直接沿用上游、沒有轉譯層；省略的話用 scDock2_gpu.py 內建的預設值（mouse/kidney）。`Load_QC_input_files`/`output_dir` 兩個 key 由 `run_module1.py` 依 `-i`/`-o` 覆寫，寫在 config 裡也不會生效。 |
 | module2 | [configs/module2_config.yaml](configs/module2_config.yaml)（必填） | `tf_list_path` / `feathers_path` / `motif_path` / `species` / `processing` / `class_key` / `top_n_tfs`。只換掉 `run_module2.py` 自己這層的 flag——底下 4 支真實 script（`GRNinference.py` 等）還是吃它們原本的 CLI flag，不受影響。 |
 | module3 | [configs/module3_config.yaml](configs/module3_config.yaml)（選填） | `engine`（docking engine 參數）+ `top_k`；`-l/--ligand_library` 是獨立的檔案路徑 flag，不放在 config 裡。 |
 
 ## 擴充 module
 
-四個 `run_moduleN.py` 都是同一種形狀：一組純函式（可單獨測試/替換實作）+
-`parse_args()`/`main()` 的 CLI。module2 的 GRN/RegVelo 串接已經是真的在跑的實作；
-module3 的 `map_genes_to_structures` / `load_ligand_library` / `dock_one` 還是
-`NotImplementedError` 佔位。要補實作某個 module：
+module0/2/3 是同一種形狀：一組純函式（可單獨測試/替換實作）+
+`parse_args()`/`main()` 的 CLI，都在 `environment.yml` 這一個環境裡跑。
+module2 的 GRN/RegVelo 串接已經是真的在跑的實作；module3 的
+`map_genes_to_structures` / `load_ligand_library` / `dock_one` 還是
+`NotImplementedError` 佔位。要補實作這幾個 module：
 
 1. 直接在對應的 `run_moduleN.py` 裡實作函式。
 2. 若參數形狀有變動，同步更新對應的 `configs/moduleN_config.yaml`。
+
+**module1 是唯一的例外**，不是「一組純函式」，是一支 wrapper：
+[run_module1.py](scripts/module1/run_module1.py) 本身不做任何分析，它啟動
+`docker-compose.gpu.yaml` 定義的 GPU 容器、把
+[scDock2_gpu.py](scripts/module1/scDock2_gpu.py)
+丟進去跑，再把結果複製回 `-o`。原因是它需要 rapids-singlecell
+等 RAPIDS 套件，這些套件的版本跟 module2 的 regvelo/scvi-tools/torch 直接衝突
+（`environment.yml` 開頭有寫），沒辦法待在同一個 Python 環境裡，只能用容器隔開。
+要改 module1 的分析邏輯，改的是 `scDock2_gpu.py`/`functions/`，
+不是 `run_module1.py`；`run_module1.py` 只有在要換容器啟動方式、輸出檔案處理邏輯時才需要動。
 
 ## 輸出
 
 - `run_pipeline.py` 執行完，`--output_dir` 底下會有：
   ```
   module0_raw.h5ad
-  module1_processed.h5ad
+  module1_processed.h5ad                 ← module2 實際讀的檔案（scType 標註後的 AnnData）
+  module1_processed_gpu_extras/          ← module1 的附加產出：markers.csv、sctype_scores.csv、
+                                            LIANA 表格與圖、docking_protein_list.csv/.txt 等，
+                                            module2/3 不讀這個資料夾
   module2/04_key_tf_identification/key_TF_table.csv   （+ module2 其他子資料夾）
   ranked_candidates.csv    ← 最終結果：每個 cluster 依 docking score 排序的 top-k ligand
   pipeline_timing.txt
