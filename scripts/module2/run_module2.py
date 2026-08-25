@@ -27,6 +27,10 @@ here only replaces *this* script's own flags (`tf_list_path`/`feathers_path`/
 run_module0.py/run_module1.py/run_module3.py, so run_pipeline.py can pass
 one `--module2_config` instead of forwarding seven individual flags.
 
+--adata is optional: omit it (e.g. running module2 standalone, or as the
+first module in run_pipeline.py's --module selection, with no module1
+output to hand it) and `adata` is read from --config instead.
+
 Example (standalone):
     python run_module2.py \\
         --adata module1_processed.h5ad \\
@@ -54,11 +58,17 @@ def parse_args():
         description="Run GRNinference -> processDataAddGRN -> RegVelo_analysis "
         "-> KeyTFidentification as one pipeline."
     )
-    parser.add_argument("--adata", required=True, help="Path to input .h5ad file (module1's output)")
+    parser.add_argument(
+        "--adata",
+        help="Path to input .h5ad file (module1's output). Optional: omit it to read "
+        "`adata` from --config instead -- e.g. when module2 is run standalone or as the "
+        "first module in run_pipeline.py's --module selection.",
+    )
     parser.add_argument(
         "--config", required=True,
         help="Path to module2's config YAML (`tf_list_path`/`feathers_path`/`motif_path`/"
-        "`species`/`processing`/`class_key`/`top_n_tfs`, see configs/module2_config.yaml).",
+        "`species`/`processing`/`class_key`/`top_n_tfs`, see configs/module2_config.yaml). "
+        "Also where `adata` goes when --adata is omitted.",
     )
     parser.add_argument("--output_dir", required=True,
                          help="Base output directory; each step writes into its own subfolder here")
@@ -221,9 +231,17 @@ def main():
         print(f"\nconfig error: `species` must be 'human' or 'mouse', got {species!r}")
         sys.exit(1)
 
+    adata = args.adata or config.get("adata")
+    if not adata:
+        print(
+            "\nNo input .h5ad: pass --adata, or set `adata` in --config (e.g. when module2 "
+            "is the first module run in run_pipeline.py's --module selection)."
+        )
+        sys.exit(1)
+
     try:
         result = run_full_pipeline(
-            adata=args.adata,
+            adata=adata,
             tf_list_path=config["tf_list_path"],
             feathers_path=config["feathers_path"],
             motif_path=config["motif_path"],

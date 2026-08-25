@@ -20,13 +20,20 @@ What this wrapper does, so the caller never has to think about any of
 that:
   1. starts the GPU container if it isn't already running (a no-op, not a
      rebuild, if it's already up — see docker-compose.gpu.yaml)
-  2. stages -i and a resolved copy of --config under a directory the
-     container can see (docker-compose.gpu.yaml only mounts this repo,
-     ./data and ./runs — not arbitrary host paths)
+  2. stages -i (when given) and a resolved copy of --config under a
+     directory the container can see (docker-compose.gpu.yaml only mounts
+     this repo, ./data and ./runs — not arbitrary host paths)
   3. runs scDock2_gpu.py inside the container via `docker compose exec`
   4. moves the resulting annotated .h5ad to -o, and copies everything
      else the run produced (markers, scType scores, LIANA tables/figures,
      docking_protein_list.csv, ...) next to -o for inspection
+
+-i is optional: omit it (e.g. running module1 standalone, or as the first
+module in run_pipeline.py's --module selection, with no module0 output to
+hand it) and Load_QC_input_files/Load_QC_input_type are read from --config
+instead — see configs/module1_config.yaml. Since nothing stages that path
+into the container in that case, it must already be visible there: under
+/work (this repo) or /data (mounted from ./data or $SCDOCK_DATA).
 
 Example:
     python run_module1.py -i module0_raw.h5ad -o module1_processed.h5ad \\
@@ -37,6 +44,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -111,8 +119,41 @@ def _host_to_container(path: Path) -> str:
     return f"/work/{rel.as_posix()}"
 
 
-def run_gpu_backend(input_path: str, output_path: str, config_path: str | None, verbose: bool) -> None:
-    """Run scDock2_gpu.py inside the GPU container and land its output at output_path."""
+def _container_to_host(container_path: str) -> Path:
+    """Inverse of _host_to_container, also covering the read-only /data mount.
+
+    Only used for a config-supplied Load_QC_input_files (input_path is None in
+    run_gpu_backend) -- the /work and /data mounts are the only two a config's
+    input path can name and still be readable from the host. $SCDOCK_DATA is read
+    from this process's own environment because docker-compose.gpu.yaml resolves
+    it from the host env at `up` time too, i.e. the same env this process runs in.
+    """
+    if container_path.startswith("/work/"):
+        return REPO_ROOT / container_path.removeprefix("/work/")
+    if container_path.startswith("/data/"):
+        data_dir = Path(os.environ.get("SCDOCK_DATA", REPO_ROOT / "data"))
+        return data_dir / container_path.removeprefix("/data/")
+    raise RuntimeError(
+        f"Load_QC_input_files={container_path!r} isn't under /work or /data -- those are "
+        "the only two paths docker-compose.gpu.yaml mounts into the GPU container, so "
+        "nothing else is readable from there (or, for this recovery step, from the host)."
+    )
+
+
+def run_gpu_backend(
+    input_path: str | None, output_path: str, config_path: str | None, verbose: bool
+) -> None:
+    """Run scDock2_gpu.py inside the GPU container and land its output at output_path.
+
+    input_path is optional: pass it (module1 running normally, chained after module0
+    or standalone with a host-side .h5ad) and it gets staged in and forced onto the
+    config as usual. Omit it -- e.g. run_pipeline.py running module1 as the first
+    module in a --module selection, with no module0 output to hand it -- and
+    Load_QC_input_files/Load_QC_input_type are read from --config instead and used
+    as-is, unstaged. Since nothing copies that path into the container in that case,
+    it has to already be visible there: under /work (this repo) or /data (mounted
+    from ./data or $SCDOCK_DATA -- see docker-compose.gpu.yaml).
+    """
     if shutil.which("docker") is None:
         raise RuntimeError(
             "module1's GPU backend needs the `docker` CLI (with the compose plugin) on "
@@ -135,14 +176,11 @@ def run_gpu_backend(input_path: str, output_path: str, config_path: str | None, 
     # separate, necessary wait.
     _wait_for_gpu_env_ready()
 
-    # 2) stage -i and a resolved config under REPO_ROOT, the one mount every path in this
-    #    function needs to resolve inside the container (./data and ./runs are for the
-    #    user's own data/output volumes, not for this handoff).
+    # 2) stage -i (when given) and a resolved config under REPO_ROOT, the one mount every
+    #    path in this function needs to resolve inside the container (./data and ./runs
+    #    are for the user's own data/output volumes, not for this handoff).
     staging = Path(tempfile.mkdtemp(dir=REPO_ROOT, prefix=".module1_gpu_run_"))
     try:
-        staged_input = staging / "input.h5ad"
-        shutil.copy2(input_path, staged_input)
-
         staged_out = staging / "out"
         staged_out.mkdir()
 
@@ -150,13 +188,43 @@ def run_gpu_backend(input_path: str, output_path: str, config_path: str | None, 
         if config_path:
             with open(config_path) as f:
                 cfg = yaml.safe_load(f) or {}
-        # These two are the only keys run_module1.py's contract (-i/-o) actually decides;
-        # everything else in the config is the caller's to tune. Anything the config file
-        # set for them is silently overridden, not merged -- module0's output has to be
-        # what gets analyzed, and the result has to land where -o says, regardless of what
-        # a config copied from a previous run happens to still say.
-        cfg["Load_QC_input_files"] = _host_to_container(staged_input)
-        cfg["Load_QC_input_type"] = "h5ad"
+
+        if input_path is not None:
+            staged_input = staging / "input.h5ad"
+            shutil.copy2(input_path, staged_input)
+            # These are the only keys run_module1.py's contract (-i/-o) actually decides
+            # when -i is passed; everything else in the config is the caller's to tune.
+            # Anything the config file set for them is silently overridden, not merged --
+            # module0's output has to be what gets analyzed when -i names it, regardless
+            # of what a config copied from a previous run happens to still say.
+            cfg["Load_QC_input_files"] = _host_to_container(staged_input)
+            cfg["Load_QC_input_type"] = "h5ad"
+            original_input_path = staged_input
+        else:
+            if not cfg.get("Load_QC_input_files"):
+                raise RuntimeError(
+                    "module1 has no input: pass -i/--input, or set Load_QC_input_files (and "
+                    "Load_QC_input_type) in --config to a path already visible inside the "
+                    "GPU container -- under /work (this repo) or /data (mounted from ./data "
+                    "or $SCDOCK_DATA, see docker-compose.gpu.yaml). The latter is what "
+                    "run_pipeline.py needs when module1 is the first module run in a "
+                    "--module selection, with no module0 output to hand it."
+                )
+            # The raw-counts recovery in step 4 below has to re-read the actual input file,
+            # which only ad.read_h5ad's when Load_QC_input_type is "h5ad" -- the same type
+            # -i always forces. A 10x/multi10x/h5/txt input can still run through
+            # scDock2_gpu.py fine, but this wrapper's raw-counts recovery can't handle it,
+            # so it's refused here rather than silently handing module2 log-normalized data.
+            if cfg.get("Load_QC_input_type") != "h5ad":
+                raise RuntimeError(
+                    "module1's config-supplied Load_QC_input_files must have "
+                    f"Load_QC_input_type: h5ad (got {cfg.get('Load_QC_input_type')!r}) -- "
+                    "run_module1.py's contract with module2 needs raw counts recovered from "
+                    "the original input file, which this wrapper only knows how to re-read "
+                    "as .h5ad."
+                )
+            original_input_path = _container_to_host(cfg["Load_QC_input_files"])
+        # -o always wins over whatever a copied-over config says, regardless of -i.
         cfg["output_dir"] = _host_to_container(staged_out)
         if verbose:
             cfg.setdefault("Load_QC_verbose", 3)
@@ -195,8 +263,9 @@ def run_gpu_backend(input_path: str, output_path: str, config_path: str | None, 
         # to be already log-transformed") but a real second log1p on top of the first.
         #
         # module0's own `.X` (mature+nascent+ambiguous, `Load_QC`'s `sum: total`) is the
-        # actual raw count matrix, still sitting untouched in the input staged in step 2 --
-        # `.raw`'s var/obs give the right (QC-surviving) shape to slice it down to.
+        # actual raw count matrix, still sitting untouched in `original_input_path` (staged
+        # in step 2, or the config-supplied file read back from the host) -- `.raw`'s
+        # var/obs give the right (QC-surviving) shape to slice it down to.
         import anndata as ad
 
         annotated = ad.read_h5ad(produced)
@@ -206,7 +275,7 @@ def run_gpu_backend(input_path: str, output_path: str, config_path: str | None, 
             final.obsm = annotated.obsm
             final.uns = annotated.uns
 
-            original = ad.read_h5ad(staged_input)
+            original = ad.read_h5ad(original_input_path)
             original = original[final.obs_names, final.var_names]
             final.X = original.X
             # RegVelo/scVelo also need the mature/nascent (spliced/unspliced) raw counts,
@@ -247,7 +316,13 @@ def parse_args() -> argparse.Namespace:
         description="module1: single-cell analysis (QC -> normalize -> cluster -> "
         "scType annotation -> LIANA), run via the GPU container."
     )
-    parser.add_argument("-i", "--input", required=True, help="Path to input .h5ad (module0's output).")
+    parser.add_argument(
+        "-i", "--input",
+        help="Path to input .h5ad (module0's output). Optional: omit it to read "
+        "Load_QC_input_files (and Load_QC_input_type) from --config instead -- see "
+        "configs/module1_config.yaml -- e.g. when module1 is run standalone or as the "
+        "first module in run_pipeline.py's --module selection.",
+    )
     parser.add_argument("-o", "--output", required=True, help="Path to write the annotated .h5ad to.")
     parser.add_argument(
         "--config",
@@ -271,6 +346,9 @@ def main() -> None:
     except subprocess.CalledProcessError as e:
         logger.error("module1 (GPU) failed: %s exited with %d", " ".join(e.cmd), e.returncode)
         sys.exit(e.returncode)
+    except RuntimeError as e:
+        logger.error("%s", e)
+        sys.exit(1)
 
     logger.info("module1 done. Wrote %s", args.output)
 

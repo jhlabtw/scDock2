@@ -5,6 +5,10 @@
 # KeyTFidentification.py) still take plain CLI flags when run standalone —
 # unaffected by this file.
 
+# adata: /path/to/module1_processed.h5ad  # optional — only read when --adata is omitted
+# from the CLI (e.g. module2 run standalone, or as the first module in run_pipeline.py's
+# --module selection, with no module1 output to hand it). Ignored when --adata is passed.
+
 tf_list_path: /path/to/tf_list.txt # flashSCENIC TF list
 feathers_path: # cisTarget ranking databases
   - /path/to/db1.feather

@@ -2,6 +2,10 @@
 #                        -i key_TF_table.csv -l LIGAND_LIBRARY -o ranked_candidates.csv`
 # Optional: `top_k` defaults to 10 and `engine` to {} if this isn't passed.
 
+# input: /path/to/key_TF_table.csv  # optional — only read when -i/--input is omitted
+# from the CLI (e.g. module3 run standalone, or as the first module in run_pipeline.py's
+# --module selection, with no module2 output to hand it). Ignored when -i is passed.
+
 engine:
   name: placeholder-docking-engine
   exhaustiveness: 8

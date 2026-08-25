@@ -16,6 +16,10 @@ respectively — all three are left as explicit placeholders since which
 structure DB / docking engine / ligand format to use hasn't been decided
 yet.
 
+-i is optional: omit it (e.g. running module3 standalone, or as the first
+module in run_pipeline.py's --module selection, with no module2 output to
+hand it) and `input` is read from --config instead.
+
 Example:
     python run_module3.py -i key_TF_table.csv -l ligands/library.sdf \\
         -o ranked_candidates.csv --config configs/module3_config.yaml
@@ -25,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -146,8 +151,10 @@ def parse_args() -> argparse.Namespace:
         description="module3: candidate genes -> structures -> GPU docking -> ranked report."
     )
     parser.add_argument(
-        "-i", "--input", required=True,
-        help="Path to module2's candidate TF table (key_TF_table.csv).",
+        "-i", "--input",
+        help="Path to module2's candidate TF table (key_TF_table.csv). Optional: omit it "
+        "to read `input` from --config instead -- e.g. when module3 is run standalone or "
+        "as the first module in run_pipeline.py's --module selection.",
     )
     parser.add_argument(
         "-l", "--ligand_library", required=True,
@@ -175,7 +182,15 @@ def main() -> None:
         with open(args.config) as f:
             config = yaml.safe_load(f) or {}
 
-    protein_list = pd.read_csv(args.input).to_dict(orient="records")
+    input_path = args.input or config.get("input")
+    if not input_path:
+        logger.error(
+            "No input table: pass -i/--input, or set `input` in --config (e.g. when "
+            "module3 is the first module run in run_pipeline.py's --module selection)."
+        )
+        sys.exit(1)
+
+    protein_list = pd.read_csv(input_path).to_dict(orient="records")
     ranked = run(protein_list, args.ligand_library, config, args.output)
     logger.info("module3 done. Wrote %s (%d rows).", args.output, len(ranked))
 
