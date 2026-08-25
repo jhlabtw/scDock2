@@ -99,15 +99,38 @@ python scripts/run_pipeline.py \
     --output_dir outputs/run1
 
 # module3 還是 NotImplementedError 佔位，上面那個指令目前一定會在最後一步失敗；
-# 只想跑到 module2（key_TF_table.csv）就加 --skip_module3，不用傳
+# 只想跑到 module2（key_TF_table.csv）就用 --module 只選 0,1,2，不用傳
 # --ligand_library/--module3_config：
 python scripts/run_pipeline.py \
+    --module 0,1,2 \
     --module0_config configs/module0_config.yaml \
     --module1_config configs/module1_config.yaml \
     --module2_config configs/module2_config.yaml \
-    --skip_module3 \
     --output_dir outputs/run1
 ```
+
+`--module` 控制要跑哪幾個（空白或逗號分隔都可，例如 `--module 0 1 2 3`
+或 `--module 1,2`；不傳就是全部四個，跟以前一樣串起來）。選到的 module 一律
+依 0→1→2→3 順序跑；如果選到的第一個 module 前面沒有接著跑的 module（例如只跑
+`--module 1,2` 或 `--module 3`），它的輸入就不會自動接上一步的輸出，改成讀該
+module 自己 `--moduleN_config` 裡的欄位（跟單獨執行那個 module 時一樣）：
+
+```bash
+# 從已經有的 module1_processed.h5ad 接著跑 module2、module3：
+# 先把 configs/module2_config.yaml 的 adata 設成那個檔案的路徑，再跑：
+python scripts/run_pipeline.py \
+    --module 2,3 \
+    --module2_config configs/module2_config.yaml \
+    --module3_config configs/module3_config.yaml \
+    --ligand_library ligands/library.sdf \
+    --output_dir outputs/run1
+```
+
+| 選到的第一個 module | 要在它的 config 裡設定 |
+| ------ | ---- |
+| module1 | `Load_QC_input_files`（+ `Load_QC_input_type: h5ad`），見 [configs/module1_config.yaml](configs/module1_config.yaml) |
+| module2 | `adata`，見 [configs/module2_config.yaml](configs/module2_config.yaml) |
+| module3 | `input`，見 [configs/module3_config.yaml](configs/module3_config.yaml) |
 
 每支 script 的完整參數見 `--help`（例如 `python scripts/module0/run_module0.py --help`）。
 
@@ -156,9 +179,9 @@ QC/normalize/clustering **不屬於** module0，那是 module1 的工作。
 | Module | Config | 內容 |
 | ------ | ------ | ---- |
 | module0 | [configs/module0_config.yaml](configs/module0_config.yaml)（必填） | `reference`（kb ref 參數）+ `kb_count`（kb count 參數 + `samples` 清單）。 |
-| module1 | [configs/module1_config.yaml](configs/module1_config.yaml)（選填） | `scDock2_gpu.py` 自己的扁平 key schema（`Load_QC_*`/`DR_Cluster_*`/`Markers_Annotation_*`/`Run_LIANA_*`……），跟其他 module 的巢狀短 key 風格不同，直接沿用上游、沒有轉譯層；省略的話用 scDock2_gpu.py 內建的預設值（mouse/kidney）。`Load_QC_input_files`/`output_dir` 兩個 key 由 `run_module1.py` 依 `-i`/`-o` 覆寫，寫在 config 裡也不會生效。 |
-| module2 | [configs/module2_config.yaml](configs/module2_config.yaml)（必填） | `tf_list_path` / `feathers_path` / `motif_path` / `species` / `processing` / `class_key` / `top_n_tfs`。只換掉 `run_module2.py` 自己這層的 flag——底下 4 支真實 script（`GRNinference.py` 等）還是吃它們原本的 CLI flag，不受影響。 |
-| module3 | [configs/module3_config.yaml](configs/module3_config.yaml)（選填） | `engine`（docking engine 參數）+ `top_k`；`-l/--ligand_library` 是獨立的檔案路徑 flag，不放在 config 裡。 |
+| module1 | [configs/module1_config.yaml](configs/module1_config.yaml)（選填） | `scDock2_gpu.py` 自己的扁平 key schema（`Load_QC_*`/`DR_Cluster_*`/`Markers_Annotation_*`/`Run_LIANA_*`……），跟其他 module 的巢狀短 key 風格不同，直接沿用上游、沒有轉譯層；省略的話用 scDock2_gpu.py 內建的預設值（mouse/kidney）。`output_dir` 一律由 `run_module1.py` 依 `-o` 覆寫。`Load_QC_input_files`/`Load_QC_input_type` 只在有傳 `-i` 時才會被覆寫（強制成 h5ad）；沒傳 `-i` 就直接讀 config 裡這兩個 key（必須是容器內看得到的路徑：`/work/...` 或 `/data/...`，且 `Load_QC_input_type` 要是 `h5ad`）。 |
+| module2 | [configs/module2_config.yaml](configs/module2_config.yaml)（必填） | `tf_list_path` / `feathers_path` / `motif_path` / `species` / `processing` / `class_key` / `top_n_tfs`。只換掉 `run_module2.py` 自己這層的 flag——底下 4 支真實 script（`GRNinference.py` 等）還是吃它們原本的 CLI flag，不受影響。`adata` 只在沒傳 `--adata` 時才會讀。 |
+| module3 | [configs/module3_config.yaml](configs/module3_config.yaml)（選填） | `engine`（docking engine 參數）+ `top_k`；`-l/--ligand_library` 是獨立的檔案路徑 flag，不放在 config 裡。`input` 只在沒傳 `-i/--input` 時才會讀。 |
 
 ## 擴充 module
 

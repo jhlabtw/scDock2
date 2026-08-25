@@ -1,13 +1,20 @@
 # module1 config — `run_module1.py --config configs/module1_config.yaml -i IN.h5ad -o OUT.h5ad`
 # Optional: omitting --config runs scDock2_gpu.py's own defaults (shown below).
+# -i is also optional -- see Load_QC_input_files below for the config-only alternative.
 #
 # Unlike module0/2/3, this schema is NOT nested short keys -- it's the flat key naming
 # scDock2_gpu.py itself reads (Section_key), unchanged from upstream, so this file can be
-# handed straight to the GPU pipeline. Two keys are the exception: Load_QC_input_files and
-# output_dir are overwritten by run_module1.py at run time (from -i/-o), because the
-# pipeline runs inside the GPU container where paths differ from the host's. Anything set
-# for them here is ignored under run_module1.py; they only matter when scDock2_gpu.py is
-# invoked directly (see docker-compose.gpu.yaml's header).
+# handed straight to the GPU pipeline. Two keys are the exception: output_dir is always
+# overwritten by run_module1.py at run time (from -o), because the pipeline runs inside the
+# GPU container where paths differ from the host's -- anything set for it here is ignored.
+# Load_QC_input_files (+ Load_QC_input_type) is overwritten the same way, but only when -i
+# is passed; if -i is omitted (e.g. module1 run standalone, or as the first module in
+# run_pipeline.py's --module selection, with no module0 output to hand it), these two are
+# read from here instead and used as-is -- unstaged, so the path has to already be visible
+# inside the container: under /work (this repo) or /data (mounted from ./data or
+# $SCDOCK_DATA -- see docker-compose.gpu.yaml). In that case Load_QC_input_type must also
+# be "h5ad": run_module1.py's raw-counts recovery step only knows how to re-read the
+# original input as .h5ad.
 #
 # The values below are the mouse/kidney defaults this pipeline was developed against
 # (GSE218563) -- inherited as-is from upstream. For a different dataset, at minimum change
@@ -20,7 +27,7 @@ Output_save_h5ad: true     # [boolean] Write adata_annotated_sctype.h5ad, the an
 Output_png_dpi: 300        # [integer] Raster resolution for every figure, both the PNG written beside each PDF and scanpy's own PNGs. Default 300.
 
 # ── Input / QC ──────────────────────────────────────────────────────────────
-Load_QC_input_files: "./data/raw"               # [string] Overwritten by run_module1.py from -i (forced to Load_QC_input_type: "h5ad"). Only read when scDock2_gpu.py is run directly.
+Load_QC_input_files: "./data/raw"               # [string] Overwritten by run_module1.py from -i when -i is passed (forced to Load_QC_input_type: "h5ad"). Otherwise read from here as-is -- must be a /work or /data path, see the header comment above.
 Load_QC_input_type: "multi10x"                  # [string] Input format. "10x" (one sample), "multi10x" (one subdirectory per sample), "h5ad", "h5" or "txt". Default "multi10x".
 Load_QC_species: "mouse"                        # [string] "mouse" or "human". Sets the mitochondrial gene prefix. Default "mouse".
 Load_QC_min_features: 200                       # [integer] Minimum detected genes per cell. Default 200.
