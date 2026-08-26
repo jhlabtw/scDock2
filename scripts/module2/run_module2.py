@@ -23,7 +23,7 @@ adds the CLI on top.
 
 The four scripts above keep their own plain-flag CLIs untouched — `--config`
 here only replaces *this* script's own flags (`tf_list_path`/`feathers_path`/
-`motif_path`/`species`/`processing`/`class_key`/`top_n_tfs`), same as
+`motif_path`/`species`/`processing`/`include_ambiguous`/`class_key`/`top_n_tfs`), same as
 run_module0.py/run_module1.py/run_module3.py, so run_pipeline.py can pass
 one `--module2_config` instead of forwarding seven individual flags.
 
@@ -125,6 +125,7 @@ def run_full_pipeline(
     species,
     output_dir,
     processing=True,
+    include_ambiguous=True,
     class_key="leiden",
     top_n_tfs=None,
     python=sys.executable,
@@ -168,6 +169,7 @@ def run_full_pipeline(
 
     # Step 2: process data and attach prior GRN
     processing_flag = "--processing" if processing else "--no-processing"
+    include_ambiguous_flag = "--include-ambiguous" if include_ambiguous else "--no-include-ambiguous"
     timings["processDataAddGRN"] = run_step(
         "2/4 processDataAddGRN",
         [
@@ -177,6 +179,7 @@ def run_full_pipeline(
             "--output_dir", velo_dir,
             "--species", species,
             processing_flag,
+            include_ambiguous_flag,
         ],
     )
     processed_adata = os.path.join(velo_dir, "adata_processed_velo.h5ad")
@@ -248,6 +251,7 @@ def main():
             species=species,
             output_dir=args.output_dir,
             processing=config.get("processing", True),
+            include_ambiguous=config.get("include_ambiguous", True),
             class_key=config.get("class_key", "leiden"),
             top_n_tfs=config.get("top_n_tfs"),
             python=args.python,

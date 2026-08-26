@@ -16,5 +16,8 @@ feathers_path: # cisTarget ranking databases
 motif_path: /path/to/motifs.tbl # motif annotation
 species: human # human | mouse
 processing: true # run full QC/normalize/cluster in processDataAddGRN.py
+include_ambiguous: true # fold the 'ambiguous' layer into 'spliced' (mature+ambiguous) in
+# processDataAddGRN.py's ensure_spliced_unspliced(); false keeps 'spliced' as mature-only
+# and leaves 'ambiguous' as its own untouched layer
 class_key: leiden # adata.obs column RegVelo_analysis.py colors its class-level plot by
 # top_n_tfs: 50   # optional — keep all identified TFs if omitted

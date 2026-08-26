@@ -23,6 +23,15 @@ def parse_args():
         "Use --no-processing if adata is already preprocessed and you want to "
         "keep all genes (no filtering) when adding the prior GRN.",
     )
+    parser.add_argument(
+        "--include-ambiguous",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="When the input has a separate 'ambiguous' layer, fold it into 'spliced' "
+        "(mature + ambiguous) -- the conventional way to count them (default). Pass "
+        "--no-include-ambiguous to keep 'spliced' as mature-only and leave 'ambiguous' "
+        "as its own untouched layer.",
+    )
     return parser.parse_args()
 
 def convert_ensembl_to_symbol(adata, species="human"):
@@ -53,13 +62,19 @@ def convert_ensembl_to_symbol(adata, species="human"):
     return adata
 
 
-def ensure_spliced_unspliced(adata):
-    """Rename mature/nascent(/ambiguous) layers to spliced/unspliced if needed."""
+def ensure_spliced_unspliced(adata, include_ambiguous=True):
+    """Rename mature/nascent(/ambiguous) layers to spliced/unspliced if needed.
+
+    include_ambiguous: when a separate 'ambiguous' layer is present, fold it into
+    'spliced' (mature + ambiguous) -- the conventional way to count them (default,
+    matches prior behavior). Pass False to keep 'spliced' as mature-only and leave
+    'ambiguous' as its own layer, untouched.
+    """
     if "spliced" in adata.layers and "unspliced" in adata.layers:
         return adata
 
     if "mature" in adata.layers and "nascent" in adata.layers:
-        if "ambiguous" in adata.layers:
+        if "ambiguous" in adata.layers and include_ambiguous:
             adata.layers["spliced"] = adata.layers["mature"] + adata.layers["ambiguous"]
             del adata.layers["ambiguous"]
         else:
@@ -79,8 +94,8 @@ def ensure_spliced_unspliced(adata):
 
 def run_processing(adata, output_dir):
     # Filter low expressed genes and cells
-    sc.pp.filter_genes(adata, min_cells=10)
-    sc.pp.filter_cells(adata, min_genes=200)
+    #sc.pp.filter_genes(adata, min_cells=10)
+    #sc.pp.filter_cells(adata, min_genes=200)
     adata.var["Gene"] = adata.var_names
     adata.obs["CellID"] = adata.obs_names
 
@@ -108,7 +123,20 @@ def run_processing(adata, output_dir):
     if "X_pca" not in adata.obsm or adata.obsm["X_pca"].shape[1] < n_pcs:
         sc.tl.pca(adata)
     sc.pp.neighbors(adata, n_pcs=n_pcs, n_neighbors=50)
-    sc.tl.leiden(adata, resolution=1)
+
+    # Keep module1's own cluster identity instead of overwriting it with a fresh
+    # leiden run: module1's obs["leiden"] survives untouched through the filtering/
+    # HVG-subset above (row-indexed, so it stays correctly aligned to whichever
+    # cells/order remain), and reusing it is what keeps module1's and module2's
+    # plots (and RegVelo_analysis.py's --class_key, which defaults to "leiden")
+    # referring to the *same* clusters instead of two independently-computed ones.
+    # Only recompute here if it's genuinely missing (e.g. adata never went through
+    # module1's annotation step).
+    if "leiden" not in adata.obs:
+        print("adata.obs['leiden'] not found -- module1's clustering wasn't carried "
+              "in with this adata; running a fresh leiden here instead.")
+        sc.tl.leiden(adata, resolution=1)
+
     sc.tl.umap(adata)
     scv.pp.moments(adata, n_pcs=None, n_neighbors=None)
 
@@ -175,7 +203,7 @@ def main():
     adata = sc.read_h5ad(args.adata)
     if "ENSG" in adata.var_names[0]:
             adata = convert_ensembl_to_symbol(adata, species=args.species)
-    adata = ensure_spliced_unspliced(adata)
+    adata = ensure_spliced_unspliced(adata, include_ambiguous=args.include_ambiguous)
 
     if args.processing:
         adata = run_processing(adata, args.output_dir)
