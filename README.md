@@ -11,30 +11,48 @@ scDock2 將原本的 scDock 流程重新整理成一組可重現、可獨立執�
 ```
 scDock2/
 ├── scripts/
-│   ├── module0/      # run_module0.py（+ fresh-machine 測試指南）
+│   ├── module0/
+│   │   ├── run_module0.py
+│   │   └── run_module0_fresh_machine_test.md   # 從全新機器只跑 module0 的逐步指令
 │   ├── module1/
 │   │   ├── run_module1.py    # wrapper：呼叫 GPU 容器，不自己做分析
 │   │   ├── scDock2_gpu.py    # 真正的實作（跑在 docker-compose.gpu.yaml 裡）
-│   │   ├── functions/        # scDock2_gpu.py 用的共用邏輯
+│   │   ├── functions/        # scDock2_gpu.py 用的共用邏輯（load_qc / dr_cluster /
+│   │   │                     #   sctype_scoring / annotation / run_liana / plotting ...）
 │   │   ├── sctype_marker_db.xlsx
 │   │   └── GPU_ENVIRONMENT.md  # module1 GPU 容器的細節、版本 pin 的理由
-│   ├── module2/      # run_module2.py + 4 支真的在跑的 script
-│   │                  #   （GRNinference.py / processDataAddGRN.py /
-│   │                  #    RegVelo_analysis.py / KeyTFidentification.py）
-│   ├── module3/      # run_module3.py
+│   ├── module2/
+│   │   ├── run_module2.py     # 串起底下 4 支 script（各自 subprocess 執行）
+│   │   ├── GRNinference.py
+│   │   ├── processDataAddGRN.py
+│   │   ├── RegVelo_analysis.py
+│   │   └── KeyTFidentification.py
+│   ├── module3/
+│   │   ├── run_module3.py     # pipeline 介面（部分函式仍是 NotImplementedError 佔位）
+│   │   └── m3main_script/     # 實際在跑的 docking 腳本，獨立於 environment.yml
+│   │       ├── run_m3.py              # 進入點：--project / --drug-folder
+│   │       ├── receptor_download.py   # protein_list.txt → 下載受體結構
+│   │       ├── unidock_runner.py      # Uni-Dock GPU docking
+│   │       ├── diffdock_nim_runner.py # NVIDIA BioNeMo DiffDock NIM docking
+│   │       ├── extract_pose.py        # 從 docking 結果取 top pose / 分數
+│   │       ├── env.yml                # module3 專用 conda 環境（scdock2-m3）
+│   │       └── prepare.txt            # 資料擺放方式與執行指令
 │   └── run_pipeline.py   # 串 module0~3 跑完整條流程，放在 scripts/ 底下
-├── configs/                  # 每個 module 各自的 YAML 設定檔
-├── examples/                 # toy dataset，供快速測試/demo
-├── environment.yml           # conda 環境定義（module0/1(wrapper)/2/3 共用；module1 的分析本身不在裡面）
-└── docker-compose.gpu.yaml   # module1 專用的 GPU 容器，跟 environment.yml 互不相通（見該檔案開頭註解）
+├── configs/                  # 每個 module 各自的 YAML 設定檔（module0~3）
+├── examples/
+│   └── toy_dataset/README.md # toy dataset 的下載 + checksum 驗證腳本
+├── environment.yml           # conda 環境定義（module0/1(wrapper)/2/3 共用；module1 的分析、module3 的 docking 都不在裡面）
+├── docker-compose.gpu.yaml   # module1 專用的 GPU 容器，跟 environment.yml 互不相通（見該檔案開頭註解）
+└── LICENSE
 ```
 
-`scripts/` 底下沒有 `__init__.py`、沒有 `core.py`/`__init__.py` 的分層——每個
-module 一個資料夾，裡面就是平舖的 `.py` 檔，函式邏輯跟 CLI（`argparse` +
-`main()`）寫在同一支檔案裡，直接 `python scripts/moduleN/run_moduleN.py --help`
-就能看怎麼用，跟 module2 原本就有的
-`GRNinference.py`/`RegVelo_analysis.py` 等script 風格一致。module1 是唯一的例外，
-見下方「擴充 module」。
+`scripts/` 底下沒有 package 化的分層——每個 module 一個資料夾，裡面就是平舖的
+`.py` 檔，函式邏輯跟 CLI（`argparse` + `main()`）寫在同一支檔案裡，直接
+`python scripts/moduleN/run_moduleN.py --help` 就能看怎麼用，跟 module2 原本就有的
+`GRNinference.py`/`RegVelo_analysis.py` 等 script 風格一致。兩個例外是
+module1（wrapper + 容器內的 `scDock2_gpu.py`/`functions/`，`functions/` 是唯一有
+`__init__.py` 的地方）跟 module3（`run_module3.py` 之外另有 `m3main_script/`，
+用自己的 `env.yml` 環境），見下方「擴充 module」。
 
 ## Pipeline 概念
 
