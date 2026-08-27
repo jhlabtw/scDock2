@@ -12,8 +12,21 @@ where ``Z`` is z-scaled expression over marker genes only and ``W`` holds each c
 marker weights divided by the square root of its marker count. The two are the same
 arithmetic in a different order, and ``benchmarks/`` checks them against each other.
 
-Set ``backend="cupy"`` to run the product on the GPU. The maths is unchanged; at 650,000
-cells the product is about 6.5 GFLOP, which is milliseconds on any recent card.
+Set ``backend="cupy"`` to run the scoring on the GPU. The maths is unchanged. Until
+2026-08-21 only the product was sent to the device, and that made no measurable
+difference, because the product is the cheap part: on LUAD GSE131907 (198,103 cells,
+27,578 genes, 1,639 markers, L40S) it was 0.14 s of a 3.93 s call. What dominated was
+taking the marker columns out of the sparse matrix, which the code did twice -- once
+over the whole matrix for the column moments, then again for every block. Subsetting
+once and moving the moments, the densify and the z-score to the device as well takes
+the same call to 0.95 s. See results/2026-08-21_sctype_gpu_bench/.
+
+What that guarantees is float64 numerical equivalence for finite inputs, not bitwise
+identity. The host path is bit-for-bit what it was; the device path sums in a different
+order, which on LUAD moved cluster scores by at most 2e-10 and changed no label. Two
+inputs deliberately keep the old route: a dense X, whose per-block column subset is
+already cheap and whose up-front copy would defeat the block loop, and a sparse X too
+large for the device, which falls back to host z-scoring with a warning.
 
 Cells are processed in blocks so peak memory stays bounded. Every cell is still scored --
 the block only limits how many of those scores are held at once before they are summed
@@ -23,6 +36,7 @@ into their cluster.
 from __future__ import annotations
 
 import argparse
+import warnings
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
@@ -139,10 +153,14 @@ def _zscore_block(block, means, sds):
     return Z
 
 
-def _column_moments(X, columns):
-    """Per-marker mean and sample sd over all cells, without densifying X."""
+def _column_moments(X, columns=None):
+    """Per-marker mean and sample sd over all cells, without densifying X.
+
+    ``columns`` is None when X already holds nothing but the marker columns, which is
+    how score_clusters calls it -- the subset is taken once, before the block loop.
+    """
     n_cells = X.shape[0]
-    sub = X[:, columns]
+    sub = X if columns is None else X[:, columns]
     # An .h5ad matrix is usually float32, and scipy accumulates a sparse column sum in the
     # matrix's own dtype. Summing 650,000 float32 values, then squaring the mean and
     # subtracting, loses enough precision to move a cluster score by 0.04. Upcast first.
@@ -158,6 +176,73 @@ def _column_moments(X, columns):
     centred = np.maximum(squares - n_cells * means ** 2, 0.0)
     sds = np.sqrt(centred / (n_cells - 1)) if n_cells > 1 else np.zeros_like(means)
     return means, sds
+
+
+def _to_device(Xs, xp):
+    """The marker submatrix, moved to the GPU once and kept sparse.
+
+    The float64 upcast happens here for the same reason _column_moments does it on the
+    host: an .h5ad matrix is float32, and a sparse column sum over hundreds of thousands
+    of float32 values loses enough precision to move a cluster score.
+    """
+    if sparse.issparse(Xs):
+        import cupyx.scipy.sparse as csp                     # noqa: F401  optional
+        return csp.csr_matrix(Xs.astype(np.float64))
+    return xp.asarray(np.asarray(Xs, dtype=np.float64))
+
+
+def _device_fits(Xs, n_markers, block, xp):
+    """Whether the resident-sparse path fits on the device, checked at call time.
+
+    The submatrix is cells by markers, but that says nothing on its own: what has to fit
+    is 12 bytes per stored value for the float64 CSR (8 data + 4 index), a second copy of
+    that payload while the moments square it, and one dense block with its product. At a
+    million cells and 3,000 markers those terms range from under 2 GB at 5% density to
+    over 30 GB at 50%, so the estimate is compared against free memory rather than
+    assumed. cupyx sparse also carries int32 indices in the pinned CuPy 13.6, which puts
+    a hard ceiling at 2**31 stored values.
+    """
+    nnz = int(Xs.nnz)
+    if nnz >= 2 ** 31:
+        return False, f"nnz {nnz:,} is at or over the int32 index limit of cupyx sparse"
+    need = 2 * 12 * nnz + 2 * 8 * block * n_markers
+    free = int(xp.cuda.runtime.memGetInfo()[0])
+    if need * 1.25 > free:
+        return False, (f"needs about {need * 1.25 / 2 ** 30:.1f} GiB, "
+                       f"{free / 2 ** 30:.1f} GiB free on the device")
+    return True, ""
+
+
+def _device_moments(Xg, xp):
+    """_column_moments on the device, over a matrix that is already float64."""
+    n_cells = Xg.shape[0]
+    if hasattr(Xg, "multiply"):
+        sums = xp.asarray(Xg.sum(axis=0)).ravel()
+        squares = xp.asarray(Xg.multiply(Xg).sum(axis=0)).ravel()
+    else:
+        sums = Xg.sum(axis=0).ravel()
+        squares = (Xg ** 2).sum(axis=0).ravel()
+    means = sums / n_cells
+    centred = xp.maximum(squares - n_cells * means ** 2, 0.0)
+    sds = (xp.sqrt(centred / (n_cells - 1)) if n_cells > 1
+           else xp.zeros_like(means))
+    return means, sds
+
+
+def _densify(block, xp):
+    """A block as a dense float64 array on the device it already lives on."""
+    return xp.asarray(block.toarray() if hasattr(block, "toarray") else block,
+                      dtype=xp.float64)
+
+
+def _device_zscore(block, means, sds, xp):
+    """_zscore_block on the device. Same substitute-1.0 trick, same zeroed constants."""
+    Z = _densify(block, xp)
+    varying = sds > 0
+    Z -= means
+    Z /= xp.where(varying, sds, 1.0)
+    Z[:, ~varying] = 0.0
+    return Z
 
 
 def score_clusters(
@@ -207,18 +292,45 @@ def score_clusters(
     elif backend != "numpy":
         raise ValueError(f"backend must be 'numpy' or 'cupy', not {backend!r}")
 
-    means, sds = (None, None) if already_scaled else _column_moments(X, columns)
+    # A sparse X gives up its marker columns once. Taking them per block on top of the
+    # whole-matrix pass inside _column_moments was 70% of this function's wall time, and
+    # it is why sending only the product to the GPU bought nothing. A dense X keeps the
+    # per-block subset: indexing it is cheap, and hoisting the copy out of the loop would
+    # materialise the entire cells-by-markers array at once, which is the bounded memory
+    # the block loop exists to hold.
+    sparse_input = sparse.issparse(X)
+    Xs = X[:, columns].tocsr() if sparse_input else X
+
+    # Keeping the submatrix on the device is a fast path, not the contract. It is taken
+    # only when the input is sparse and the estimate fits in free device memory; anything
+    # else z-scores on the host and sends Z per block, as the code did before 2026-08-21.
+    resident = False
+    if backend == "cupy" and sparse_input:
+        resident, why = _device_fits(Xs, len(columns), CELL_BLOCK, xp)
+        if not resident:
+            warnings.warn(f"scType scoring stays on the host: {why}", RuntimeWarning,
+                          stacklevel=2)
+        else:
+            Xs = _to_device(Xs, xp)
+
+    if already_scaled:
+        means = sds = None
+    elif resident:
+        means, sds = _device_moments(Xs, xp)
+    else:
+        means, sds = _column_moments(Xs, None if sparse_input else columns)
 
     totals = xp.zeros((n_clusters, len(types)), dtype=xp.float64)
-    for start in range(0, X.shape[0], CELL_BLOCK):
-        stop = min(start + CELL_BLOCK, X.shape[0])
-        block = X[start:stop][:, columns]
+    for start in range(0, Xs.shape[0], CELL_BLOCK):
+        stop = min(start + CELL_BLOCK, Xs.shape[0])
+        block = Xs[start:stop] if sparse_input else Xs[start:stop][:, columns]
         if already_scaled:
-            Z = np.asarray(block.todense() if sparse.issparse(block) else block,
-                           dtype=np.float64)
+            Z = _densify(block, xp if resident else np)
+        elif resident:
+            Z = _device_zscore(block, means, sds, xp)
         else:
             Z = _zscore_block(block, means, sds)
-        if backend == "cupy":
+        if backend == "cupy" and not resident:
             Z = xp.asarray(Z)
         # scType's own per-cell score matrix, cells x cell types.
         # BLAS raises spurious divide-by-zero and overflow flags on this product even when
@@ -389,10 +501,19 @@ def _selfcheck() -> bool:
 
     literal = _literal_scores(X, gene_names, clusters, pos_sets, neg_sets)
     literal_indexed = literal.set_index(["cluster", "cell_type"])["score"].sort_index()
-    for representation, matrix in (("dense", X), ("sparse", sparse.csr_matrix(X))):
+    # csc goes through .tocsr() inside score_clusters, which reorders the moment sums;
+    # already_scaled skips the moments entirely and must land on the same scores.
+    scaled = X - X.mean(axis=0)
+    spread = X.std(axis=0, ddof=1)
+    scaled /= np.where(spread > 0, spread, 1.0)
+    scaled[:, spread == 0] = 0.0
+    for representation, matrix in (("dense", X), ("sparse", sparse.csr_matrix(X)),
+                                   ("csc", sparse.csc_matrix(X)),
+                                   ("prescaled", scaled)):
         try:
             fast = score_clusters(
-                matrix, gene_names, clusters, pos_sets, neg_sets
+                matrix, gene_names, clusters, pos_sets, neg_sets,
+                already_scaled=representation == "prescaled",
             )
             fast_indexed = fast.set_index(["cluster", "cell_type"])["score"].sort_index()
             if not literal_indexed.index.equals(fast_indexed.index):

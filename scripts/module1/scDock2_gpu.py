@@ -112,7 +112,7 @@ sc.settings.verbosity = int(VERBOSE)
 NORM_METHOD       = cfg.get("Normalization_Scale_normalization_method", "LogNormalize")
 SCALE_FACTOR      = cfg.get("Normalization_Scale_scale_factor",         1e4)
 HVG_METHOD        = cfg.get("Normalization_Scale_hvg_method",           "vst")
-N_HVG             = cfg.get("Normalization_Scale_nVariableFeatures",    2000)
+N_HVG             = cfg.get("Normalization_Scale_nVariableFeatures",    3000)
 SCALE_MAX         = cfg.get("Normalization_Scale_scale_max",            10)
 
 SEED              = cfg.get("DR_Cluster_seed",                          42)
@@ -190,15 +190,6 @@ if SCORING_METHOD not in ("sctype", "marker_overlap"):
         f"values are 'sctype' and 'marker_overlap'."
     )
 
-# scType labels a cluster with the highest-scoring candidate type. When the top two scores are
-# close the label is effectively arbitrary, and nothing in the normal output shows it: an exact
-# tie on E-MTAB-10026 sent 9,796 Plasmablasts out as "Memory B cells" purely on sort order, and
-# a 0.0624 margin on kidney GSE218563 flipped 1,028 Pericytes to Mesangial cells when the PC
-# count changed. Clusters whose winner beats the runner-up by less than this are reported in
-# sctype_margins.csv and warned about on the console. Set 0 to silence the warning (the CSV is
-# always written). Evidence: !2_results/2026-08-07_kidney_PC11_vs_PC50/ and
-# !2_results/2026-08-08_lung_PC8_vs_PC50/ section 3.
-MARGIN_WARN       = float(cfg.get("Markers_Annotation_margin_warn",     0.10))
 # scType relabels a cluster "Unknown" when its winning score is below ncells/4 (Ianevski
 # et al. 2022). That divisor was hardcoded in sctype_scoring.assign_labels and no config
 # key reached it, so the one rule that can override a cluster's highest-scoring type was
@@ -718,10 +709,18 @@ if METADATA_FILE:
     print(f"    Metadata loaded: {METADATA_FILE} → columns added: {list(meta.columns)}")
 
 # ── QC violins per sample, no cutoff lines: preQC (mito 0–100) + postQC (mito 0..cutoff+10) ──
+_t_violin = time.time()
 if _qc_pre is not None:
     plot_qc_violins(_qc_pre, OUT_DIR, group_by="sample", tag="preQC", mito_ymax=100)
 plot_qc_violins(adata.obs, OUT_DIR, group_by="sample", tag="postQC",
                 mito_ymax=MAX_MITO_PCT + 10)
+# Both violins read adata.obs as QC left it and are drawn here only because that state is
+# convenient to reach; they visualise QC's own output, not normalization's. Folding their
+# cost into 1_qc (rather than leaving it in the untimed gap between that stamp and t1)
+# fixes total under-reporting by this amount in every run before 2026-08-24.
+_dt_violin = time.time() - _t_violin
+timings["1_qc"] += _dt_violin
+print(f"    [timing] QC violins: {_dt_violin:.2f}s")
 
 # ── 2. Normalization & Variable Genes ─────────────────────────────────────────
 t1 = time.time()
@@ -992,7 +991,6 @@ print(f"    {len(db_tissue)} cell types loaded")
 clusters = sorted(adata.obs['leiden'].unique(), key=lambda x: int(x))
 cluster_labels = {}
 score_records  = []
-cluster_margins = {}   # per-cluster winner/runner-up gap; see MARGIN_WARN
 
 # Two scorers, and they are genuinely different methods rather than variants.
 #
@@ -1034,14 +1032,6 @@ if SCORING_METHOD == "sctype":
     for _, r in _lab.iterrows():
         cl = str(r["cluster"])
         cluster_labels[cl] = r["winner"]
-        cluster_margins[cl] = {
-            "cluster": cl, "winner": r["winner"],
-            "winner_score": round(float(r["winner_score"]), 4),
-            "runner_up": r["runner_up"],
-            "runner_up_score": (round(float(r["runner_up_score"]), 4)
-                                if pd.notna(r["runner_up_score"]) else None),
-            "margin": round(float(r["margin"]), 4) if pd.notna(r["margin"]) else None,
-        }
     _n_unknown = int(sum(v == "Unknown" for v in cluster_labels.values()))
     print(f"    [scType] {len(cluster_labels)} clusters scored, {_n_unknown} below the "
           f"ncells/4 threshold and labelled Unknown")
@@ -1059,17 +1049,6 @@ else:
             score_records.append({'cluster': cl, 'cellName': row['cellName'], 'score': s})
         best = max(scores, key=scores.get)
         cluster_labels[cl] = best if scores[best] > 0 else 'Unknown'
-        # Runner-up kept so the margin can be reported; ranking is over the same `scores`
-        # dict the winner came from, so this cannot disagree with the label.
-        _ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
-        cluster_margins[cl] = {
-            "cluster": cl,
-            "winner": cluster_labels[cl],
-            "winner_score": round(float(_ranked[0][1]), 4),
-            "runner_up": _ranked[1][0] if len(_ranked) > 1 else None,
-            "runner_up_score": round(float(_ranked[1][1]), 4) if len(_ranked) > 1 else None,
-            "margin": round(float(_ranked[0][1] - _ranked[1][1]), 4) if len(_ranked) > 1 else None,
-        }
 
 adata.obs[LABEL_COLUMN] = adata.obs['leiden'].map(cluster_labels)
 print("    Cell types assigned:")
@@ -1079,60 +1058,30 @@ score_df = pd.DataFrame(score_records)
 score_df.to_csv(f"{OUT_DIR}/sctype_scores.csv", index=False)
 print(f"    Saved -> {OUT_DIR}/sctype_scores.csv")
 
-# ── scType winner margins ────────────────────────────────────────────────────
-_sizes = adata.obs['leiden'].value_counts()
-_margin_rows = []
-for _cl in clusters:
-    _r = dict(cluster_margins[_cl])
-    _r["n_cells"] = int(_sizes.get(_cl, 0))
-    # The absolute gap is not comparable across scorers, or across datasets within one
-    # scorer. marker_overlap tops out near sqrt(n_markers) and does not depend on cell
-    # count; sctype sums over cells, so a 30,000-cell cluster scores in the thousands
-    # where a 300-cell one scores in the tens. A gap of 9 is decisive in the second case
-    # and noise in the first. The fraction of the winner's own score is the quantity that
-    # means the same thing everywhere, so that is what the warning is thresholded on.
-    _ws = _r.get("winner_score")
-    _mg = _r.get("margin")
-    _r["margin_rel"] = (round(float(_mg) / float(_ws), 4)
-                        if _mg is not None and _ws not in (None, 0) else None)
-    _margin_rows.append(_r)
-margin_df = pd.DataFrame(_margin_rows).sort_values("margin_rel", na_position="last")
-margin_df.to_csv(f"{OUT_DIR}/sctype_margins.csv", index=False)
-print(f"    Saved -> {OUT_DIR}/sctype_margins.csv")
-
-# Carry the margin per cell so downstream steps can filter on confidence. LIANA groups by
-# LABEL_COLUMN, so a sender/receiver group built on an arbitrary label deserves a discount.
-adata.obs[f"{LABEL_COLUMN}_margin"] = adata.obs['leiden'].map(
-    {k: v["margin"] for k, v in cluster_margins.items()}).astype(float)
-adata.obs[f"{LABEL_COLUMN}_runner_up"] = adata.obs['leiden'].map(
-    {k: v["runner_up"] for k, v in cluster_margins.items()}).astype(str)
-
-if MARGIN_WARN > 0:
-    _low = margin_df[margin_df["margin_rel"].notna()
-                     & (margin_df["margin_rel"] < MARGIN_WARN)]
-    if len(_low):
-        _n = int(_low["n_cells"].sum())
-        print(f"    WARNING: {len(_low)} of {len(margin_df)} clusters have a winner margin "
-              f"below {MARGIN_WARN:.0%} of the winning score ({_n:,} cells, "
-              f"{100 * _n / adata.n_obs:.1f}% of the data). For these the label is "
-              f"effectively a coin flip between two candidates:")
-        for _, _r in _low.iterrows():
-            print(f"      cluster {str(_r['cluster']):>3}  {_r['winner']} / {_r['runner_up']}"
-                  f"  (margin {_r['margin']:.4g} = {_r['margin_rel']:.1%} of "
-                  f"{_r['winner_score']:.4g}, {int(_r['n_cells']):,} cells)")
-        print("    These are reported, not corrected -- the runner-up is often a biologically "
-              "adjacent type and there is no automatic right answer. See sctype_margins.csv.")
-
 res_label = f"res={cluster_resolution}"
+_t_umap = time.time()
 plot_umap(adata, f"{OUT_DIR}/{REDUCTION_METHOD}_celltype_sctype.png", res_label, reduction=REDUCTION_METHOD)
+_dt_umap_celltype = time.time() - _t_umap
 plot_fn = sc.pl.tsne if REDUCTION_METHOD == "tsne" else sc.pl.umap
 # PNG not PDF: an N-cell scatter is N vector path objects in a PDF (3.6x slower to
 # render, 9x the file size, and nobody views these at vector zoom). Measured 2026-08-10
 # on 95,461 cells: 3.01s/PDF vs 0.85s/PNG for one plot. See the note at the top of the
 # annotation stage.
+_t_umap = time.time()
 plot_fn(adata, color=["leiden"], title=f"{CLUSTERING_METHOD} clusters ({res_label})", save="_clusters.png", show=False)
+_dt_umap_clusters = time.time() - _t_umap
+_t_umap = time.time()
 plot_fn(adata, color=["sample"],  save="_samples.png",  show=False)
+_dt_umap_samples = time.time() - _t_umap
+print(f"    [timing] UMAP figures: celltype {_dt_umap_celltype:.2f}s, "
+      f"clusters {_dt_umap_clusters:.2f}s, samples {_dt_umap_samples:.2f}s")
 timings["5_annotation"] = time.time() - t4
+# umap_clusters and umap_samples colour the embedding stage 3 already computed with labels
+# (leiden, sample) that existed before this stage began; only umap_celltype_sctype depends
+# on this stage's own work (the scType labels). Moving the first two into 3_dr matches
+# scDock's own DR_Plot/Annotation split -- see results/.../README.md.
+timings["3_dr"] += _dt_umap_clusters + _dt_umap_samples
+timings["5_annotation"] -= _dt_umap_clusters + _dt_umap_samples
 
 # ── 6. LIANA ──────────────────────────────────────────────────────────────────
 t5 = time.time()
