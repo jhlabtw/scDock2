@@ -70,13 +70,9 @@ def _run(cmd: list[str], **kwargs) -> None:
 
 
 # rapidsai/notebooks reports the container "healthy" (what `up -d --wait` waits for) as
-# soon as it starts -- EXTRA_PIP_PACKAGES then installs in the background, independently
-# of that healthcheck. Racing ahead of it is not hypothetical: measured on a fresh pull,
-# `exec`ing scDock2_gpu.py right after `--wait` returned hit `ModuleNotFoundError: No
-# module named 'scanpy'` (and an `LD_PRELOAD` warning for the same reason -- torch's NCCL
-# isn't unpacked yet either), because the install was still ~46 minutes from done, not the
-# ~5 the image's docs estimate on a warm cache. So "the container is up" and "the container
-# can run scDock2_gpu.py" are different conditions, and only the second one is polled here.
+# soon as it starts -- EXTRA_PIP_PACKAGES then installs in the background, independently of
+# that healthcheck. "The container is up" and "the container can run scDock2_gpu.py" are
+# therefore different conditions, and only the second one is polled here.
 _GPU_ENV_READY_CHECK = "import scanpy, rapids_singlecell, liana, torch, scvi"
 _GPU_ENV_READY_TIMEOUT_S = 40 * 60
 _GPU_ENV_READY_POLL_S = 15

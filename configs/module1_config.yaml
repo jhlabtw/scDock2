@@ -47,7 +47,7 @@ Load_QC_feature_types: "Gene Expression"        # [string/list/null] Keep only f
 Normalization_Scale_normalization_method: "LogNormalize"  # [string] "LogNormalize" or "RC". Default "LogNormalize".
 Normalization_Scale_scale_factor: 10000                   # [integer] Target sum per cell for LogNormalize. Default 10000.
 Normalization_Scale_hvg_method: "vst"                     # [string] Highly variable gene method. "vst", "mean.var.plot" or "dispersion". Default "vst".
-Normalization_Scale_nVariableFeatures: 2000               # [integer] Number of highly variable genes. Default 2000.
+Normalization_Scale_nVariableFeatures: 3000               # [integer] Number of highly variable genes. Default 3000.
 Normalization_Scale_scale_max: 10                         # [integer] Clip value after scaling. Default 10.
 
 # ── Dimensionality Reduction / Clustering ───────────────────────────────────
@@ -91,7 +91,6 @@ Markers_Annotation_test_use: "wilcox"         # [string] Differential expression
 Markers_Annotation_only_pos: true             # [boolean] Keep only positive markers. Reaches the labels only under scoring_method "marker_overlap". Default true.
 Markers_Annotation_label_column: "cell_type"  # [string] The obs column the annotation is written to. Default "cell_type".
 Markers_Annotation_scoring_method: "sctype"   # [string] How a cluster is matched to a cell type. "sctype" scores the expression matrix directly, summing per-cell scores over the cluster. "marker_overlap" uses the set overlap between the cluster's top-N markers and each marker list, ignoring expression level. Default "sctype".
-Markers_Annotation_margin_warn: 0.10          # [float] Warn when the winning cell type beats the runner-up by less than this fraction of the winning score. Every run writes sctype_margins.csv and adds cell_type_margin and cell_type_runner_up to obs regardless; labels are never changed. 0 silences the warning. Default 0.10.
 Markers_Annotation_unknown_rule: true         # [boolean] Apply scType's unknown rule, relabelling a cluster "Unknown" when its winning score is too low. false always uses the highest-scoring type. Default true.
 Markers_Annotation_unknown_fraction: 0.25     # [float] The threshold that rule uses, as a score per cell: a cluster becomes "Unknown" when winner_score < n_cells * this. Lower it to name more clusters. Default 0.25.
 

@@ -1,8 +1,4 @@
 """Run_LIANA stage: one LIANA call, the significance filter, and every stage-6 figure.
-
-Split out of the single scdock_common.py on 2026-08-18. The file names mirror the
-config-key prefixes (Run_LIANA_*) and the stage layout of scDock's own
-Essential_files/functions/, so a setting and the code it drives are found together.
 """
 
 import numpy as np
@@ -123,14 +119,12 @@ def _diff_table(rg1, rg2, g1, g2, comparison_type="absolute"):
         """Between-group difference computed on the FULL LIANA tables, not on the
         significance-filtered ones.
 
-        The earlier version merged only the significant rows and filled the missing side
-        with 1.0 — the worst possible magnitude_rank. Any pair that merely fell short of
-        the cutoff in one group therefore scored |mag_diff| ~ 1 and crowded out the pairs
-        whose strength genuinely differs (41.6% of rows hit >0.9 on GSE149689 while the
-        median was 0.015). Both groups have a real rank for almost every pair, so the
-        comparison is made on those and significance is reported alongside instead of
-        being applied first. Pairs measurable in only one group are kept but marked, and
-        always rank below the ones present in both.
+        Filling the missing side with 1.0 -- the worst possible magnitude_rank -- would
+        give any pair that merely fell short of the cutoff in one group a |mag_diff| near
+        1, crowding out the pairs whose strength genuinely differs. Both groups have a real
+        rank for almost every pair, so the comparison is made on those and significance is
+        reported alongside instead of being applied first. Pairs measurable in only one
+        group are kept but marked, and always rank below the ones present in both.
         """
         KEY = ["source", "target", "ligand_complex", "receptor_complex"]
         C = ["magnitude_rank", "specificity_rank", "-log10_magnitude_rank"]
@@ -181,10 +175,8 @@ def select_top_comparison(rg1, rg2, g1, g2, top_n, comparison_type="absolute"):
         of Run_LIANA_groups, and ranks them by the signed difference. "absolute" keeps both
         directions and ranks by |difference|.
 
-        Direction is not a presentation choice. Measured against a low-expr_prop ground
-        truth on the lung dataset, the directional top 20 had a real |mag_diff| of 1.07 and
-        a real rank of 135 out of 47,794, against 0.126 and 20,507 for the absolute ranking
-        of the same table -- see results/2026-08-20_LIANA_fill_value_test/.
+        Direction is not a presentation choice: the two settings surface substantially
+        different pairs, so pick the one that matches the question being asked.
         """
         LR = ["ligand_complex", "receptor_complex"]
         # Per-cell-pair like-for-like diff, from the same _diff_table as the CSV: the SAME

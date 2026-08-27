@@ -2,8 +2,7 @@
 
 LIANA spends nearly all of its time in `_generate_perms_cube`: for each of `n_perms`
 permutations it gathers the expression matrix by a shuffled cell index and then takes a
-per-cluster mean with a Python loop over clusters and boolean-mask row selection. On the
-full LUAD run (208,501 cells, n_perms=1000) that stage is 136s of a 206s pipeline -- 66%.
+per-cluster mean with a Python loop over clusters and boolean-mask row selection.
 
 The mean-over-groups is a matrix product, and the permutation does not need to touch the
 expression matrix at all:

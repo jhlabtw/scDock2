@@ -1,28 +1,23 @@
 """The scType scoring algorithm, as a matrix product.
 
-This is the algorithm from Ianevski et al., Nature Communications 2022, in the same shape
-as the published implementation: every cell is scored against every candidate cell type,
-and a cluster's score is the sum over its cells. The only thing that differs is how the
-per-cell score matrix is obtained. Upstream fills it with a Python loop over cells; here
-the same matrix is one dense product,
+The algorithm from Ianevski et al., Nature Communications 2022: every cell is scored
+against every candidate cell type, and a cluster's score is the sum over its cells. The
+per-cell score matrix is computed as one dense product,
 
     ES = Z @ (W_pos - W_neg)
 
-where ``Z`` is z-scaled expression over marker genes only and ``W`` holds each cell type's
-marker weights divided by the square root of its marker count. The two are the same
-arithmetic in a different order, and ``benchmarks/`` checks them against each other.
+where ``Z`` is z-scaled expression over marker genes only and ``W`` holds each cell
+type's marker weights divided by the square root of its marker count.
 
-Set ``backend="cupy"`` to run the product on the GPU. The maths is unchanged; at 650,000
-cells the product is about 6.5 GFLOP, which is milliseconds on any recent card.
-
-Cells are processed in blocks so peak memory stays bounded. Every cell is still scored --
-the block only limits how many of those scores are held at once before they are summed
-into their cluster.
+Set ``backend="cupy"`` to run the scoring on the GPU; a sparse input that does not fit
+in device memory falls back to the host. Cells are processed in blocks so peak memory
+stays bounded.
 """
 
 from __future__ import annotations
 
 import argparse
+import warnings
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
@@ -55,10 +50,8 @@ LABEL_COLUMNS = [
 def marker_sensitivity(pos_sets: dict[str, list[str]]) -> dict[str, float]:
     """Return each positive marker's scType sensitivity weight.
 
-    A gene is counted once per cell type that lists it, because ``gene_sets_prepare.R``
-    deduplicates each row before the sets reach ``sctype_score``. With one cell type,
-    ``scales::rescale`` maps its zero-width input range to the midpoint of the output
-    range, so every observed marker receives weight 0.5.
+    A gene is counted once per cell type that lists it. With a single cell type every
+    observed marker receives weight 0.5.
     """
     n_types = len(pos_sets)
     counts = Counter(gene for genes in pos_sets.values() for gene in dict.fromkeys(genes))
@@ -73,14 +66,7 @@ def marker_sensitivity(pos_sets: dict[str, list[str]]) -> dict[str, float]:
 
 
 def _normalise_sets(marker_sets: Mapping[str, Sequence[str]]) -> dict[str, list[str]]:
-    """Upper-case each set and drop repeats within a cell type.
-
-    ``gene_sets_prepare.R`` ends each row with ``unique(na.omit(checkGeneSymbols(...)))``,
-    so a gene listed twice under one cell type reaches the scorer once. Keeping the repeat
-    would count it twice in the numerator and inflate ``sqrt(len(pos))`` in the
-    denominator, and would inflate its occurrence count in ``marker_sensitivity`` -- which
-    lowers that gene's weight, since the weight falls as the count rises.
-    """
+    """Upper-case each set and drop repeats within a cell type."""
     return {
         cell_type: list(dict.fromkeys(str(gene).upper() for gene in genes))
         for cell_type, genes in marker_sets.items()
@@ -107,9 +93,8 @@ def _validate_inputs(X, gene_names, clusters):
 def _weight_matrix(marker_index, sets, weights, dtype):
     """(markers x cell types), each column a marker set scaled by 1/sqrt(its size).
 
-    A cell type contributes a column of zeros when none of its markers are present, which
-    is what makes its score identically zero; score_clusters drops those columns rather
-    than letting a zero score win a cluster.
+    A cell type with no marker present contributes a column of zeros; score_clusters
+    drops those columns.
     """
     n_types = len(sets)
     W = np.zeros((len(marker_index), n_types), dtype=dtype)
@@ -125,13 +110,12 @@ def _weight_matrix(marker_index, sets, weights, dtype):
 
 
 def _zscore_block(block, means, sds):
-    """z-scale a cells-by-markers block. R's scale() uses the sample sd; a constant gene
-    has no spread to express, so its z-scores are zero rather than NaN."""
+    """z-scale a cells-by-markers block, using the sample sd. A constant gene gets
+    z-scores of zero rather than NaN."""
     if sparse.issparse(block):
         block = np.asarray(block.todense())
-    # Dividing under `where=` still lets the masked lanes set the hardware FP flag, which
-    # surfaces as a divide-by-zero warning on the next operation. Substituting a 1.0
-    # divisor and zeroing the column afterwards gives the same answer without the flag.
+    # Substitute a 1.0 divisor and zero the column afterwards, to avoid raising a
+    # divide-by-zero flag on the constant columns.
     varying = sds > 0
     Z = np.asarray(block, dtype=np.float64) - means
     Z /= np.where(varying, sds, 1.0)
@@ -139,13 +123,15 @@ def _zscore_block(block, means, sds):
     return Z
 
 
-def _column_moments(X, columns):
-    """Per-marker mean and sample sd over all cells, without densifying X."""
+def _column_moments(X, columns=None):
+    """Per-marker mean and sample sd over all cells, without densifying X.
+
+    ``columns`` is None when X already holds nothing but the marker columns.
+    """
     n_cells = X.shape[0]
-    sub = X[:, columns]
-    # An .h5ad matrix is usually float32, and scipy accumulates a sparse column sum in the
-    # matrix's own dtype. Summing 650,000 float32 values, then squaring the mean and
-    # subtracting, loses enough precision to move a cluster score by 0.04. Upcast first.
+    sub = X if columns is None else X[:, columns]
+    # Upcast first: a sparse column sum accumulates in the matrix's own dtype, and
+    # float32 does not carry enough precision here.
     if sparse.issparse(sub):
         sub = sub.astype(np.float64)
         sums = np.asarray(sub.sum(axis=0)).ravel()
@@ -158,6 +144,64 @@ def _column_moments(X, columns):
     centred = np.maximum(squares - n_cells * means ** 2, 0.0)
     sds = np.sqrt(centred / (n_cells - 1)) if n_cells > 1 else np.zeros_like(means)
     return means, sds
+
+
+def _to_device(Xs, xp):
+    """The marker submatrix, moved to the GPU once and kept sparse, upcast to float64."""
+    if sparse.issparse(Xs):
+        import cupyx.scipy.sparse as csp                     # noqa: F401  optional
+        return csp.csr_matrix(Xs.astype(np.float64))
+    return xp.asarray(np.asarray(Xs, dtype=np.float64))
+
+
+def _device_fits(Xs, n_markers, block, xp):
+    """Whether the resident-sparse path fits on the device, checked at call time.
+
+    Budgets 12 bytes per stored value for the float64 CSR, a second copy of that payload
+    for the moments, and one dense block with its product. cupyx sparse carries int32
+    indices, which caps the matrix at 2**31 stored values.
+    """
+    nnz = int(Xs.nnz)
+    if nnz >= 2 ** 31:
+        return False, f"nnz {nnz:,} is at or over the int32 index limit of cupyx sparse"
+    need = 2 * 12 * nnz + 2 * 8 * block * n_markers
+    free = int(xp.cuda.runtime.memGetInfo()[0])
+    if need * 1.25 > free:
+        return False, (f"needs about {need * 1.25 / 2 ** 30:.1f} GiB, "
+                       f"{free / 2 ** 30:.1f} GiB free on the device")
+    return True, ""
+
+
+def _device_moments(Xg, xp):
+    """_column_moments on the device, over a matrix that is already float64."""
+    n_cells = Xg.shape[0]
+    if hasattr(Xg, "multiply"):
+        sums = xp.asarray(Xg.sum(axis=0)).ravel()
+        squares = xp.asarray(Xg.multiply(Xg).sum(axis=0)).ravel()
+    else:
+        sums = Xg.sum(axis=0).ravel()
+        squares = (Xg ** 2).sum(axis=0).ravel()
+    means = sums / n_cells
+    centred = xp.maximum(squares - n_cells * means ** 2, 0.0)
+    sds = (xp.sqrt(centred / (n_cells - 1)) if n_cells > 1
+           else xp.zeros_like(means))
+    return means, sds
+
+
+def _densify(block, xp):
+    """A block as a dense float64 array on the device it already lives on."""
+    return xp.asarray(block.toarray() if hasattr(block, "toarray") else block,
+                      dtype=xp.float64)
+
+
+def _device_zscore(block, means, sds, xp):
+    """_zscore_block on the device."""
+    Z = _densify(block, xp)
+    varying = sds > 0
+    Z -= means
+    Z /= xp.where(varying, sds, 1.0)
+    Z[:, ~varying] = 0.0
+    return Z
 
 
 def score_clusters(
@@ -192,10 +236,8 @@ def score_clusters(
 
     types = list(positive)
     Wp, n_pos = _weight_matrix(marker_index, positive, weights, np.float64)
-    # The R code scales the rows of Z for every gene in unique(unlist(gs)) once, before
-    # any cell type is scored, so a gene that is positive for one type and negative for
-    # another carries its weight in both roles. Passing the same weights here reproduces
-    # that; a gene in no positive set falls back to 1.0 inside _weight_matrix.
+    # A gene that is positive for one type and negative for another carries its weight in
+    # both roles; a gene in no positive set falls back to 1.0 inside _weight_matrix.
     Wn, n_neg = _weight_matrix(marker_index, {t: negative.get(t, []) for t in types},
                                weights, np.float64)
     W = Wp - Wn
@@ -207,24 +249,43 @@ def score_clusters(
     elif backend != "numpy":
         raise ValueError(f"backend must be 'numpy' or 'cupy', not {backend!r}")
 
-    means, sds = (None, None) if already_scaled else _column_moments(X, columns)
+    # A sparse X gives up its marker columns once, before the block loop. A dense X keeps
+    # the per-block subset, so the loop's memory stays bounded.
+    sparse_input = sparse.issparse(X)
+    Xs = X[:, columns].tocsr() if sparse_input else X
+
+    # Fast path: keep the submatrix on the device when the input is sparse and the
+    # estimate fits. Anything else z-scores on the host and sends Z per block.
+    resident = False
+    if backend == "cupy" and sparse_input:
+        resident, why = _device_fits(Xs, len(columns), CELL_BLOCK, xp)
+        if not resident:
+            warnings.warn(f"scType scoring stays on the host: {why}", RuntimeWarning,
+                          stacklevel=2)
+        else:
+            Xs = _to_device(Xs, xp)
+
+    if already_scaled:
+        means = sds = None
+    elif resident:
+        means, sds = _device_moments(Xs, xp)
+    else:
+        means, sds = _column_moments(Xs, None if sparse_input else columns)
 
     totals = xp.zeros((n_clusters, len(types)), dtype=xp.float64)
-    for start in range(0, X.shape[0], CELL_BLOCK):
-        stop = min(start + CELL_BLOCK, X.shape[0])
-        block = X[start:stop][:, columns]
+    for start in range(0, Xs.shape[0], CELL_BLOCK):
+        stop = min(start + CELL_BLOCK, Xs.shape[0])
+        block = Xs[start:stop] if sparse_input else Xs[start:stop][:, columns]
         if already_scaled:
-            Z = np.asarray(block.todense() if sparse.issparse(block) else block,
-                           dtype=np.float64)
+            Z = _densify(block, xp if resident else np)
+        elif resident:
+            Z = _device_zscore(block, means, sds, xp)
         else:
             Z = _zscore_block(block, means, sds)
-        if backend == "cupy":
+        if backend == "cupy" and not resident:
             Z = xp.asarray(Z)
-        # scType's own per-cell score matrix, cells x cell types.
-        # BLAS raises spurious divide-by-zero and overflow flags on this product even when
-        # both operands are entirely finite, and numpy surfaces them as warnings on the
-        # next checked operation. The result is verified finite instead of trusting flags
-        # that did not come from this arithmetic.
+        # scType's own per-cell score matrix, cells x cell types. BLAS can raise spurious
+        # FP flags on this product, so the result is verified finite instead.
         with np.errstate(all="ignore"):
             ES = Z @ W
         if not bool(xp.isfinite(ES).all()):
@@ -255,13 +316,9 @@ def score_clusters(
 def assign_labels(scores_df, unknown_rule=True, unknown_fraction=0.25) -> pd.DataFrame:
     """Select each cluster's highest-scoring type and apply scType's unknown rule.
 
-    unknown_rule / unknown_fraction expose the one place this function can override the
-    highest-scoring type: Ianevski et al. relabel a cluster "Unknown" when its winning
-    score falls below ncells/4, i.e. a quarter of a point per cell. That divisor was
-    hardcoded here and no caller could reach it, so a threshold that decides whether a
-    cluster gets a name at all was the only annotation parameter outside the config.
-    unknown_fraction=0.25 reproduces the published rule; a smaller value names more
-    clusters, and unknown_rule=False never assigns Unknown.
+    A cluster is relabelled "Unknown" when its winning score falls below
+    n_cells * unknown_fraction. 0.25 reproduces the published rule; a smaller value names
+    more clusters, and unknown_rule=False never assigns Unknown.
     """
     missing = set(SCORE_COLUMNS[:4]) - set(scores_df.columns)
     if missing:
@@ -377,10 +434,8 @@ def _selfcheck() -> bool:
         "Type A": ["G030", "NEGATIVE_ONLY_ABSENT"],
         "Type B": [],
         # G002 is positive for two cell types, so its sensitivity weight is below 1.
-        # Listing it as a negative here is the only case that distinguishes weighting
-        # negative markers from leaving them at 1.0, which is how the R code behaves and
-        # what the 2026-08-14 rewrite briefly got wrong. Every other gene that appears as
-        # a negative is positive for at most one type, where both readings coincide.
+        # Listing it as a negative is the only case that distinguishes weighting negative
+        # markers from leaving them at 1.0.
         "Type C": ["G001", "G002", "G031"],
         "Absent type": ["G001"],
     }
@@ -389,10 +444,19 @@ def _selfcheck() -> bool:
 
     literal = _literal_scores(X, gene_names, clusters, pos_sets, neg_sets)
     literal_indexed = literal.set_index(["cluster", "cell_type"])["score"].sort_index()
-    for representation, matrix in (("dense", X), ("sparse", sparse.csr_matrix(X))):
+    # csc reorders the moment sums and already_scaled skips the moments entirely; both
+    # must land on the same scores.
+    scaled = X - X.mean(axis=0)
+    spread = X.std(axis=0, ddof=1)
+    scaled /= np.where(spread > 0, spread, 1.0)
+    scaled[:, spread == 0] = 0.0
+    for representation, matrix in (("dense", X), ("sparse", sparse.csr_matrix(X)),
+                                   ("csc", sparse.csc_matrix(X)),
+                                   ("prescaled", scaled)):
         try:
             fast = score_clusters(
-                matrix, gene_names, clusters, pos_sets, neg_sets
+                matrix, gene_names, clusters, pos_sets, neg_sets,
+                already_scaled=representation == "prescaled",
             )
             fast_indexed = fast.set_index(["cluster", "cell_type"])["score"].sort_index()
             if not literal_indexed.index.equals(fast_indexed.index):

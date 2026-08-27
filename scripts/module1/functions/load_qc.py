@@ -1,8 +1,4 @@
 """Load_QC stage: the non-gene feature filter and the QC violin panels.
-
-Split out of the single scdock_common.py on 2026-08-18. The file names mirror the
-config-key prefixes (Load_QC_*) and the stage layout of scDock's own
-Essential_files/functions/, so a setting and the code it drives are found together.
 """
 
 import os
@@ -26,8 +22,7 @@ def _filter_feature_types(adata, keep, label=""):
         if bool(_sus.any()):
             print(f"    WARNING: {tag}var has no 'feature_types' column, but "
                   f"{int(_sus.sum())} feature names look like protein or hashing channels "
-                  f"(e.g. {list(adata.var_names[_sus][:3])}). They are being treated as genes. "
-                  f"See !2_results/2026-08-07_COVID647k_scale_and_batch/ section 6.")
+                  f"(e.g. {list(adata.var_names[_sus][:3])}). They are being treated as genes.")
         return adata
 
     _col = adata.var["feature_types"].astype(str)
