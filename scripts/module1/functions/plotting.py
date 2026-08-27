@@ -1,8 +1,4 @@
 """Figure output shared by every stage: the PDF+PNG writer and the scanpy palette.
-
-Split out of the single scdock_common.py on 2026-08-18. The file names mirror the
-config-key prefixes (Output_png_dpi) and the stage layout of scDock's own
-Essential_files/functions/, so a setting and the code it drives are found together.
 """
 
 import os

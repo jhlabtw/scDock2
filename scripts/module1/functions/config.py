@@ -1,8 +1,4 @@
 """Config plumbing and the shared settings singleton.
-
-Split out of the single scdock_common.py on 2026-08-18. The file names in this package
-mirror the config-key prefixes and the stage layout of scDock's own
-Essential_files/functions/, so a setting and the code it drives are found together.
 """
 
 import os
@@ -72,16 +68,11 @@ class TrackedConfig(dict):
     """A config dict that remembers which keys were actually read.
 
     A mistyped key is otherwise completely silent: cfg.get() returns the default, the run
-    proceeds, and the setting the user wrote has no effect. That cost half an hour of
-    debugging on 2026-08-12, when a test config said Norm_HVG_n_features instead of
-    Normalization_Scale_nVariableFeatures and the HVG count silently stayed at its 2000
-    default -- which changed the PCA input and, through it, what Harmony did.
+    proceeds, and the setting the user wrote has no effect.
 
     It also remembers what each read returned, so a run can archive the values it actually
     used rather than a copy of its input file. Those are not the same thing: a key left out
-    of the config never appears in a copy of it, which is how the pipelines shipped a
-    default config the CPU path could not run -- every config in use had been derived from
-    a previous run's dump, and the dump had already dropped the key.
+    of the config never appears in a copy of it.
     """
 
     def __init__(self, d):

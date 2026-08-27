@@ -1,8 +1,4 @@
 """DR_Cluster stage: the scree elbow and its two plots.
-
-Split out of the single scdock_common.py on 2026-08-18. The file names mirror the
-config-key prefixes (DR_Cluster_*) and the stage layout of scDock's own
-Essential_files/functions/, so a setting and the code it drives are found together.
 """
 
 import numpy as np
@@ -25,19 +21,14 @@ def geometric_elbow(var_ratio):
     vecs = p1 - np.column_stack([x, y])
     dists = np.abs(d_norm[0] * vecs[:, 1] - d_norm[1] * vecs[:, 0])
     n_pcs = int(np.argmax(dists)) + 1
-    # The scree elbow finds where variance stops dropping steeply, which sits far below
-    # where biological signal ends. Measured on GSE131907 (208,501 cells): the elbow
-    # returned 7, and at 7 PCs NK cells never form a majority cluster at ANY resolution
-    # (max purity 28.7% even at 78 clusters) while at 30 PCs they do (73.6% at 39
-    # clusters, every seed). Seurat's own tutorial notes PCs 12-13 define rare immune
-    # subsets. Every logged run in this project elbowed to 7-11, i.e. below that. Also
-    # note the elbow is not scale-invariant: the chord ends at the last computed PC, so
-    # the answer depends on n_comps. Warn loudly rather than fail silently.
+    # The scree elbow finds where variance stops dropping steeply, which sits below where
+    # biological signal ends, so rare lineages can be lost. The elbow is also not
+    # scale-invariant: the chord ends at the last computed PC, so the answer depends on
+    # n_comps. Warn loudly rather than fail silently.
     if n_pcs < 20:
         print(f"    WARNING: geometric elbow chose n_pcs={n_pcs} (<20). The scree elbow "
               f"underestimates the dimensionality needed to resolve minor lineages; "
-              f"scanpy's effective default is 50. Set DR_Cluster_dims explicitly. "
-              f"Evidence: !2_results/2026-08-06_LUAD_full_GPUvsCPU_timing/")
+              f"scanpy's effective default is 50. Set DR_Cluster_dims explicitly.")
     return n_pcs
 
 

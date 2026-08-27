@@ -65,45 +65,31 @@ MAX_SAMPLES       = cfg.get("Load_QC_max_samples",                      None)
 SPECIFIC_SAMPLES  = cfg.get("Load_QC_specific_samples",                 None)
 SAMPLE_KEY        = cfg.get("Load_QC_sample_key",                       None)   # h5ad input: obs column to use as "sample" (e.g. "Donor"); null = look for sample/Sample
 
-# Public portal h5ads usually ship a processed X (log-normalised, often scaled) and keep the
-# integer counts in a layer. Everything downstream here -- QC cutoffs, normalize_total, HVG,
-# scType scores -- assumes X holds counts, so name the layer and it is promoted to X on load.
-# E-MTAB-10026 is the case in point: its X ranges -7.98..8.20 (z-scored) while
-# layers['raw'] is integer 1..17490. null = X already holds counts.
+# Some h5ads ship a processed X and keep the integer counts in a layer. Everything
+# downstream assumes X holds counts, so name the layer and it is promoted to X on load.
+# null = X already holds counts.
 COUNTS_LAYER      = cfg.get("Load_QC_counts_layer",                     None)
 
-# Writing the annotated h5ad is the single largest artefact a run produces (4.4 GB at 208k
-# cells, ~10 GB at 647k). Benchmark and sweep runs only need the metrics and the obs table,
-# so allow the write to be skipped. Default true keeps existing behaviour.
+# The annotated h5ad is the largest artefact a run produces, so allow the write to be
+# skipped when only the metrics and the obs table are needed.
 SAVE_H5AD         = bool(cfg.get("Output_save_h5ad",                     True))
 
-# Raster resolution for every figure. 300 dpi was a module constant in the shared functions package, so the
-# one setting that decides whether a PNG is publication-usable could not be changed per run.
+# Raster resolution for every figure.
 PNG_DPI           = int(cfg.get("Output_png_dpi",                        300))
 
-# 10x objects can carry non-gene features in the same matrix as the genes -- CITE-seq antibody
-# capture, cell hashing, CRISPR guides -- distinguished only by var["feature_types"]. Every
-# stage here assumes rows of X are transcripts, so those features would be normalised, made
-# highly variable, projected and scored as if they were genes. Measured cost on E-MTAB-10026
-# (192 antibody channels): 21.5% of each cell's counts, 95 of 2000 HVGs, and the largest single
-# cause of a wrong batch-correction verdict -- about 4x the effect of every scVI hyperparameter
-# combined. Note that switching to a better HVG method makes this WORSE, not better: seurat_v3
-# on counts selected 140 antibody channels where seurat-on-lognorm took 89, because protein
-# counts are genuinely high-variance. So the filter has to be explicit.
-# Default "Gene Expression" is a no-op when var has no feature_types column, and a no-op when
-# that column has only the one level. Set null to keep everything (a warning is printed if
-# non-gene features are then present).
+# 10x objects can carry non-gene features in the same matrix as the genes -- CITE-seq
+# antibody capture, cell hashing, CRISPR guides -- distinguished only by
+# var["feature_types"]. Every stage here assumes rows of X are transcripts, so those
+# features are filtered out. Default "Gene Expression" is a no-op when var has no
+# feature_types column, or when that column has only one level. Set null to keep
+# everything (a warning is printed if non-gene features are then present).
 FEATURE_TYPES     = cfg.get("Load_QC_feature_types",                    "Gene Expression")
 
 
 
-# Run QC + normalization on GPU as well, instead of only from PCA onward. Verified
-# numerically identical on GSE131907 (208,501 cells): post-QC cells and genes identical,
-# QC metrics max abs diff 0, HVG 2000/2000 Jaccard 1.0, values within 1e-6 (float32 noise).
-# Saves ~5s of the 21s QC+normalization stage. The matrix stays resident on the GPU from
-# QC onward (9.8 GB post-scale at 208k cells x 2000 HVGs). Only the single-h5ad QC path is
-# GPU-accelerated; the per-sample 10x path stays on CPU (many small matrices, transfer
-# overhead dominates). Normalization is GPU for both paths.
+# Run QC + normalization on GPU as well, instead of only from PCA onward. Only the
+# single-h5ad QC path is GPU-accelerated; the per-sample 10x path stays on CPU.
+# Normalization is GPU for both paths.
 GPU_PREPROCESS    = bool(cfg.get("Load_QC_gpu_preprocessing",           True))
 _adata_on_gpu     = False   # set by the QC block so stage 3 does not transfer twice
 
@@ -150,13 +136,7 @@ else:
     LEIDEN_N_ITER_RAPIDS = _n if _n >= 1 else 100   # rapids cannot take -1
 LEIDEN_N_ITERATIONS = LEIDEN_N_ITER_SCANPY  # threaded to scanpy (CPU) leiden calls
 LEIDEN_DIRECTED   = cfg.get("DR_Cluster_leiden_directed",               False)
-LEIDEN_BACKEND    = cfg.get("DR_Cluster_leiden_backend",                "gpu")    # [strings] "gpu" = cuGraph rsc.tl.leiden (default), n_iterations from DR_Cluster_leiden_n_iterations.rapids; "cpu" = igraph on the GPU-built graph. REQUIRES RAPIDS >= 25.10 -- rapids-singlecell >=0.14.0 passes a `vertices` kwarg that cugraph 25.06 lacked (TypeError: from_cudf_edgelist() got an unexpected keyword argument), which is why this was forced to "cpu" on 2026-08-06. Fixed by the 25.10 container upgrade and verified 2026-08-07 on GSE131907 (208,501 cells, n_pcs=50): GPU 1.92s vs CPU igraph 57.83s on the same graph (30x), ARI 0.8418 between backends, GPU seed ARI 0.950-0.970, both 10/10 lineages. Set "cpu" if running on RAPIDS < 25.10. Note the backends differ methodologically: GPU uses a fixed n_iterations, CPU uses -1 (run to convergence).
-# 2026-08-06: rapids-singlecell>=0.14.0 (needed for GPU Wilcoxon, see marker-detection block
-# below) calls a cugraph Graph.from_cudf_edgelist(vertices=...) signature this container's
-# cugraph (25.6.0a80, from the rapidsai/notebooks:25.06a-cuda12.8 base image) does not have.
-# Both rsc.tl.leiden AND rsc.tl.louvain share this broken _create_graph() call, so there is
-# currently no working GPU clustering path once rapids-singlecell is upgraded for Wilcoxon.
-# "cpu" is the default until cugraph/cudf/cuml/rmm are upgraded together to match.
+LEIDEN_BACKEND    = cfg.get("DR_Cluster_leiden_backend",                "gpu")    # [string] "gpu" = cuGraph rsc.tl.leiden (default), n_iterations from DR_Cluster_leiden_n_iterations.rapids; "cpu" = igraph on the GPU-built graph. Requires RAPIDS >= 25.10; set "cpu" on older versions. The backends differ methodologically: GPU uses a fixed n_iterations, CPU uses -1 (run to convergence).
 
 RUN_INTEGRATION   = cfg.get("Run_Integration_run_integration",          False)
 INTEGRATION_METHOD = cfg.get("Run_Integration_method",                  "harmony")
@@ -215,11 +195,7 @@ LIANA_EXPR_PROP    = cfg.get("Run_LIANA_expr_prop",                     0.1)
 LIANA_MIN_CELLS    = cfg.get("Run_LIANA_min_cells",                     10)
 LIANA_N_PERMS      = cfg.get("Run_LIANA_n_perms",                       1000)
 LIANA_MAG_THR      = cfg.get("Run_LIANA_magnitude_threshold",           0.05)
-# null, i.e. filter on magnitude_rank alone, matching the LIANA+ default and what
-# config.yaml has always documented. The code default was 0.05, so a config that omitted
-# the key silently applied a second filter -- on the single-group path that cuts the
-# significant set by about 64% (652 -> 235 interactions on the 2026-08-11 backfill).
-# Decided 2026-08-17: magnitude 0.05, specificity null.
+# null = filter on magnitude_rank alone, matching the LIANA+ default.
 LIANA_SPEC_THR     = cfg.get("Run_LIANA_specificity_threshold",         None)
 LIANA_TOP_N        = cfg.get("Run_LIANA_top_n",                         20)
 LIANA_SOURCE       = cfg.get("Run_LIANA_source_labels",                 None)
@@ -266,12 +242,10 @@ if LIANA_COMPARISON == "directional" and LIANA_MULTIGROUP and (
 LIANA_REPRO        = cfg.get("Run_LIANA_reproducibility",               False)  # single-group only: re-run LIANA per sample and count in how many samples each L-R is significant
 LIANA_REPRO_KEY    = cfg.get("Run_LIANA_reproducibility_key",           None) or "sample"
 LIANA_REPRO_MIN    = cfg.get("Run_LIANA_reproducibility_min_cells",     50)     # skip samples with fewer cells than this
-# A scVI config handed to this pipeline is a silent no-op: every SCVI_ key and
-# DR_Cluster_representation_method live on the scvi branch's pipeline, and
-# warn_unknown_config_keys deliberately stays quiet about them so the two pipelines can
-# share one config file. Quiet is right for a warning and wrong for the representation
-# itself -- the run would cluster on plain PCA, finish normally, and look like a scVI
-# result. Cost of finding that out the slow way: two arms re-run on 2026-08-13.
+# Every SCVI_ key lives on the scvi branch's pipeline, and warn_unknown_config_keys stays
+# quiet about them so the two pipelines can share one config file. The representation
+# itself must not be quiet: a scVI config handed here would cluster on plain PCA, finish
+# normally, and look like a scVI result.
 _REPRESENTATION = (cfg.get("DR_Cluster_representation_method", None) or "pca").lower()
 if _REPRESENTATION not in ("pca", "scvi"):
     raise ValueError(
@@ -343,16 +317,11 @@ print(f"    [cfg] method={CLUSTERING_METHOD} resolution={RESOLUTION} leiden_back
 
 
 
-# Species and LIANA resource have to agree, and getting it wrong fails quietly rather
-# than loudly: the ligand-receptor resource is matched on gene symbols, so a mouse
-# resource against human symbols simply hits almost nothing and LIANA returns a
-# near-empty table that reads as "no significant communication" instead of as a
-# configuration error. Both defaults in config.yaml are mouse (inherited from the
-# GSE218563 kidney data this was developed on), so a human dataset that only flips
-# Load_QC_species is exactly the case this catches. "mouseconsensus" is LIANA's only
-# mouse resource; every other resource name it ships (consensus, cellphonedb,
-# cellchatdb, ...) is human, so the check tests that one name rather than an allowlist
-# that would reject a legitimate non-consensus human resource.
+# Species and LIANA resource have to agree, and a mismatch fails quietly: the resource is
+# matched on gene symbols, so a mouse resource against human symbols returns a near-empty
+# table that reads as "no significant communication" rather than as a config error.
+# "mouseconsensus" is LIANA's only mouse resource, so the check tests that one name rather
+# than an allowlist that would reject a legitimate non-consensus human resource.
 _MOUSE_RESOURCES = {"mouseconsensus"}
 if SPECIES not in ("mouse", "human"):
     raise ValueError(
@@ -609,16 +578,6 @@ else:
     adatas = []
     total_cells_before = 0
     raw_genes_before = None
-    # Verified 2026-08-10 on the real GSE218563 kidney dataset (16 samples, 31,115 cells
-    # post-QC), bit-exact equivalent -- same barcodes, same genes, max abs diff 0 on every
-    # QC metric (n_genes_by_counts, total_counts, pct_counts_mt), checked per sample before
-    # any clustering. Isolated per-sample micro-benchmark (compute only, GPU pre-warmed)
-    # showed 3.39x; that number was optimistic -- it excluded file I/O and the one-time
-    # CUDA/RMM init cost, which in a real single-shot run land inside this same stage.
-    # End-to-end on the full pipeline, stage 1 goes 13.29s -> 10.63s (1.25x, ~20%), scanpy's
-    # read_10x_mtx cache pre-warmed identically for both arms so the comparison is fair.
-    # Still a strict win with no correctness cost -- enable freely.
-    # See !2_results/2026-08-10_scVI_seedfloor_and_architecture/.
     if GPU_PREPROCESS:
         import rapids_singlecell as _rsc10x
     for path, sample_name in input_items:
@@ -684,10 +643,8 @@ else:
     print(f"    ─────────────────────────────────────────────────────")
     timings["1_qc"] = time.time() - t0
 
-# The metadata join used to sit inside the multi-sample branch, after ad.concat, so the
-# h5ad path never reached it: Load_QC_metadata_file was accepted, no error was raised, and
-# the columns simply did not appear. Doing it here covers every input type. Verified
-# 2026-08-12 against an h5ad input, which is the case that was silently doing nothing.
+# The metadata join sits here rather than inside the multi-sample branch, so it covers
+# every input type including h5ad.
 if METADATA_FILE:
     if "sample" not in adata.obs.columns:
         raise KeyError(
@@ -714,10 +671,8 @@ if _qc_pre is not None:
     plot_qc_violins(_qc_pre, OUT_DIR, group_by="sample", tag="preQC", mito_ymax=100)
 plot_qc_violins(adata.obs, OUT_DIR, group_by="sample", tag="postQC",
                 mito_ymax=MAX_MITO_PCT + 10)
-# Both violins read adata.obs as QC left it and are drawn here only because that state is
-# convenient to reach; they visualise QC's own output, not normalization's. Folding their
-# cost into 1_qc (rather than leaving it in the untimed gap between that stamp and t1)
-# fixes total under-reporting by this amount in every run before 2026-08-24.
+# Both violins visualise QC's own output, so their cost is folded into 1_qc rather than
+# left in the untimed gap between that stamp and t1.
 _dt_violin = time.time() - _t_violin
 timings["1_qc"] += _dt_violin
 print(f"    [timing] QC violins: {_dt_violin:.2f}s")
@@ -774,11 +729,8 @@ if _adata_on_gpu:
 else:
     _t = time.time(); rsc.get.anndata_to_GPU(adata); gpu_times["move_to_GPU"] = round(time.time() - _t, 2)
     print(f"    [GPU] adata -> GPU in {gpu_times['move_to_GPU']:.2f}s")
-# PCA width. n_comps was hardcoded to 50, which silently capped DR_Cluster_dims: any
-# value above 50 was accepted, printed back as "Manual n_pcs = N", and then failed or
-# quietly ran on 50 components. Verified 2026-08-11 on COVID with dims=100: the log said
-# n_pcs=100 while Harmony returned (646275, 50). Compute at least as many components as
-# the run will use, and keep 50 as the floor so "auto" still has a curve to find an elbow on.
+# PCA width. Compute at least as many components as the run will use, and keep 50 as the
+# floor so "auto" still has a curve to find an elbow on.
 _N_COMPS = 50 if str(DIMS).lower() == "auto" else max(50, int(DIMS))
 
 if _REPRESENTATION == "scvi":
@@ -920,14 +872,9 @@ print(f"    [GPU] per-step timing -> {OUT_DIR}/gpu_step_timing.json | {gpu_times
 t3 = time.time()
 print("[4/6] Finding marker genes...")
 
-# One cluster leaves the differential-expression test without a comparison group.
-# Verified 2026-08-11 on scanpy 1.11.1: rank_genes_groups_df() then returns no
-# 'group' column at all (so the per-cluster lookup in the annotation stage raises
-# KeyError), and every logfoldchanges value comes back NaN -- which the
-# log-fold-change filter below silently turns into an empty marker table, giving
-# every cell type a scType score of 0.0 and every cluster the label "Unknown".
-# Both failures are configuration errors, not data properties, so stop here with
-# something actionable instead of writing a result file that looks legitimate.
+# One cluster leaves the differential-expression test without a comparison group, which
+# yields an empty marker table and labels every cluster "Unknown". That is a
+# configuration error rather than a data property, so stop with something actionable.
 _n_clusters = adata.obs["leiden"].nunique()
 if _n_clusters < 2:
     raise ValueError(
@@ -938,17 +885,8 @@ if _n_clusters < 2:
 
 _test_map = {"wilcox": "wilcoxon", "t": "t-test", "logreg": "logreg"}  # config -> scanpy method names
 _test_method = _test_map.get(TEST_USE, TEST_USE)
-# wilcoxon and t-test(-overestim_var) route through GPU; logreg does not. Verified
-# 2026-08-10 on GSE131907 lung (95,461 cells): t-test vs scanpy's CPU path -- per-cluster
-# top-150 Jaccard 1.0000, score correlation 1.0000, max abs diff 5.3e-05 (float32 noise),
-# 15.9x. logreg was tested too (12,000-cell stratified subsample, top 3,000 HVGs) and
-# REJECTED: cuml.LogisticRegression's default solver did not converge
-# even at its own default max_iter=1000 ("L-BFGS: max iterations reached"), and the
-# resulting top-50 gene overlap against sklearn's CPU fit was only 0.89 mean / 0.61 worst
-# cluster -- a real algorithmic disagreement, not a speed-vs-precision tradeoff worth
-# accepting silently. logreg has zero uses across this project's history (every run, every
-# config, always wilcox), so there is no cost to leaving it on the CPU path until someone
-# needs it enough to tune convergence properly.
+# wilcoxon and t-test(-overestim_var) route through GPU; logreg stays on the CPU path,
+# where cuml.LogisticRegression's solver does not reliably converge.
 _GPU_RANK_METHODS = {"wilcoxon", "t-test", "t-test_overestim_var"}
 if _test_method in _GPU_RANK_METHODS:
     _raw = adata.raw.to_adata()
@@ -992,29 +930,17 @@ clusters = sorted(adata.obs['leiden'].unique(), key=lambda x: int(x))
 cluster_labels = {}
 score_records  = []
 
-# Two scorers, and they are genuinely different methods rather than variants.
+# Two scorers, genuinely different methods rather than variants.
 #
-# "sctype" is the algorithm from Ianevski et al. 2022: each marker is weighted by how
-# few cell types list it, expression is z-scaled per gene, every cell is scored, and the
-# cluster score is the sum over its cells. Because that sum grows with cluster size, the
-# paper's Unknown rule -- score below ncells/4 -- means something.
+# "sctype" is the algorithm from Ianevski et al. 2022: each marker is weighted by how few
+# cell types list it, expression is z-scaled per gene, every cell is scored, and the
+# cluster score is the sum over its cells. That sum grows with cluster size, which is what
+# makes the paper's Unknown rule (score below ncells/4) meaningful.
 #
-# "marker_overlap" is what this pipeline used until 2026-08-12: set overlap between the
-# cluster's top-N DEGs and each marker list, over sqrt(n_markers). It ignores expression
-# level and marker specificity, and its scale does not depend on cell count, so the
-# ncells/4 rule could not be carried over and had been weakened to "score > 0" -- which
-# fired on 7 of 483 stored clusters. It is kept so older results can be reproduced.
-#
-# Measured on LUAD GSE131907 (208,501 cells, 40 clusters) against the authors' own
-# labels: sctype is ahead on the two levels the marker DB can resolve (Cell_type ARI
-# 0.8705 vs 0.8663, refined 0.8549 vs 0.8500) and behind by a hair on Cell_subtype ARI
-# (0.4205 vs 0.4292) where AMI is level. The gains are small. What actually changed is
-# calibration: Unknown fell from 4,672 cells to 1,280, and of the three clusters the two
-# scorers label differently, sctype recovers a 933-cell cluster the authors call 97.6%
-# Epithelial that marker_overlap gave up on, recovers a second one, and answers Unknown
-# on the cluster the authors themselves call Undetermined, where marker_overlap asserted
-# Myeloid. Measured 2026-08-12 on kidney GSE218563 and LUAD; that run directory is
-# kept locally but is no longer in the repo.
+# "marker_overlap" is the older method: set overlap between the cluster's top-N DEGs and
+# each marker list, over sqrt(n_markers). It ignores expression level and marker
+# specificity, and its scale does not depend on cell count, so the ncells/4 rule cannot be
+# carried over and is weakened to "score > 0". Kept so older results can be reproduced.
 if SCORING_METHOD == "sctype":
     from functions import sctype_scoring as _scorer
     _pos = {r["cellName"]: r["pos_genes"] for _, r in db_tissue.iterrows()}
@@ -1063,10 +989,8 @@ _t_umap = time.time()
 plot_umap(adata, f"{OUT_DIR}/{REDUCTION_METHOD}_celltype_sctype.png", res_label, reduction=REDUCTION_METHOD)
 _dt_umap_celltype = time.time() - _t_umap
 plot_fn = sc.pl.tsne if REDUCTION_METHOD == "tsne" else sc.pl.umap
-# PNG not PDF: an N-cell scatter is N vector path objects in a PDF (3.6x slower to
-# render, 9x the file size, and nobody views these at vector zoom). Measured 2026-08-10
-# on 95,461 cells: 3.01s/PDF vs 0.85s/PNG for one plot. See the note at the top of the
-# annotation stage.
+# PNG not PDF: an N-cell scatter is N vector path objects in a PDF, which is slower to
+# render and much larger on disk for no gain at these sizes.
 _t_umap = time.time()
 plot_fn(adata, color=["leiden"], title=f"{CLUSTERING_METHOD} clusters ({res_label})", save="_clusters.png", show=False)
 _dt_umap_clusters = time.time() - _t_umap
@@ -1116,15 +1040,11 @@ if RUN_LIANA:
         )
     import liana as li
 
-    # LIANA's permutation test rebuilds per-cluster means with a Python loop over clusters and
-    # boolean-mask row selection, once per permutation. Measured on GSE131907 (208,501 cells,
-    # n_perms=1000): 108.2s of the 124.8s stage. The GPU replacement expresses it as one
-    # batched matmul, taking that to 4.2s (25.6x) with all non-permutation columns
-    # bit-identical and the significant-interaction set unchanged (Jaccard 1.0 at both
-    # magnitude_rank < 0.05 and < 0.01); cellphone_pvals shifts by at most 0.002, which is two
-    # permutations flipping a >= comparison at float32 precision. Falls back to LIANA's own
-    # implementation when cupy is absent or when agg_fun is CellChat's trimean, which is a
-    # quantile and cannot be a matmul. Set Run_LIANA_gpu_permutations: false to disable.
+    # LIANA's permutation test rebuilds per-cluster means with a Python loop over clusters
+    # and boolean-mask row selection, once per permutation. The GPU replacement expresses
+    # it as one batched matmul. Falls back to LIANA's own implementation when cupy is
+    # absent, or when agg_fun is CellChat's trimean, which is a quantile and cannot be a
+    # matmul. Set Run_LIANA_gpu_permutations: false to disable.
     if LIANA_GPU_PERMS:
         try:
             from functions import liana_gpu_perms

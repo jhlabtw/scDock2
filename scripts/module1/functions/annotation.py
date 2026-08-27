@@ -1,8 +1,4 @@
 """Markers_Annotation stage: marker-list parsing and the scType overlap score.
-
-Split out of the single scdock_common.py on 2026-08-18. The file names mirror the
-config-key prefixes (Markers_Annotation_*) and the stage layout of scDock's own
-Essential_files/functions/, so a setting and the code it drives are found together.
 """
 
 import numpy as np

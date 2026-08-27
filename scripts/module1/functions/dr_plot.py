@@ -1,8 +1,4 @@
 """DR_Plot stage: the UMAP/tSNE figure and its centroid labels.
-
-Split out of the single scdock_common.py on 2026-08-18. The file names mirror the
-config-key prefixes (DR_Plot_*) and the stage layout of scDock's own
-Essential_files/functions/, so a setting and the code it drives are found together.
 """
 
 import numpy as np
