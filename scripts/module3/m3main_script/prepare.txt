@@ -1,0 +1,23 @@
+資料準備
+<Drug_folder>/
+<Project folder>/
+   └─ protein_list.txt
+
+執行方法
+python run_m3.py \
+    --project <PROJECT_FOLDER> \
+    --drug-folder <DRUG_FOLDER>
+
+環境yaml寫在env.yml，pipeline統一使用scdock2_m3即可
+
+Diffdock NIM的docker 創建參考
+https://docs.nvidia.com/nim/bionemo/diffdock/latest/getting-started.html#launch-diffdock-nim
+中的"Launch DiffDock NIM"
+
+需先申請NV的API key
+https://org.ngc.nvidia.com/account/api-key
+
+在server中設置環境數
+export NGC_API_KEY=<your personal NGC key>
+
+其餘照著跑就建立好了
