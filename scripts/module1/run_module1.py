@@ -3,11 +3,21 @@
 
 Input : the raw, concatenated AnnData `run_module0.py` produces
         (spliced/unspliced layers, un-QC'd).
-Output: a QC-filtered, normalized, clustered, cell-type-annotated AnnData
-        with LIANA cell-cell communication results alongside it — this is
-        what module2 (`run_module2.py`) runs GRN inference + RNA velocity
-        on (it only reads the clustering; the annotation/LIANA artifacts
-        are additional output, not consumed by module2/3).
+Output: two AnnData files, both QC-filtered to the same cells/genes and both
+        carrying the same clustering/annotation/UMAP in .obs/.obsm -- they
+        only differ in what .X (and the gene set) holds:
+          -o           : .X is RAW counts, full QC-surviving gene set.
+                         GRNinference.py and KeyTFidentification.py read this
+                         one -- they run their own normalize_total + log1p
+                         and need every gene, not just the HVGs.
+          --output-hvg : .X is log1p-normalized + HVG-subset + scaled, with
+                         PCA/neighbors/UMAP already computed -- this is
+                         scDock2_gpu.py's own, untouched output.
+                         processDataAddGRN.py reads this one so it can reuse
+                         module1's log1p/HVG/PCA instead of recomputing them.
+        LIANA cell-cell communication results and the rest of module1's
+        artifacts land alongside -o as well (see step 4 below); module2/3
+        don't consume them.
 
 This module is a thin wrapper, not an implementation: the actual pipeline
 is `scDock2_gpu.py` (rapids-singlecell — QC -> normalize ->
@@ -37,6 +47,7 @@ into the container in that case, it must already be visible there: under
 
 Example:
     python run_module1.py -i module0_raw.h5ad -o module1_processed.h5ad \\
+        --output-hvg module1_processed_hvg.h5ad \\
         --config configs/module1_config.yaml
 """
 
@@ -137,9 +148,11 @@ def _container_to_host(container_path: str) -> Path:
 
 
 def run_gpu_backend(
-    input_path: str | None, output_path: str, config_path: str | None, verbose: bool
+    input_path: str | None, output_path: str, output_hvg_path: str,
+    config_path: str | None, verbose: bool
 ) -> None:
-    """Run scDock2_gpu.py inside the GPU container and land its output at output_path.
+    """Run scDock2_gpu.py inside the GPU container and land its output at output_path
+    (raw counts) and output_hvg_path (log1p/HVG/PCA, scDock2_gpu.py's own output).
 
     input_path is optional: pass it (module1 running normally, chained after module0
     or standalone with a host-side .h5ad) and it gets staged in and forced onto the
@@ -159,6 +172,8 @@ def run_gpu_backend(
 
     output_path = Path(output_path).expanduser().resolve()
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_hvg_path = Path(output_hvg_path).expanduser().resolve()
+    output_hvg_path.parent.mkdir(parents=True, exist_ok=True)
 
     # 1) make sure the GPU service is up. Idempotent: if it's already running this is a
     #    few seconds, not a rebuild or a repeat of the ~5 min EXTRA_PIP_PACKAGES install
@@ -237,21 +252,32 @@ def run_gpu_backend(
             "backend", "python", "-u", GPU_SCRIPT_IN_CONTAINER,
         ])
 
-        # 4) hand the one file module2 actually reads back to the caller, at -o.
+        # 4) hand module2 the two files it actually reads back to the caller.
         produced = staged_out / PRODUCED_H5AD_NAME
         if not produced.exists():
             raise RuntimeError(
                 f"scDock2_gpu.py finished but {PRODUCED_H5AD_NAME} is missing from its "
                 f"output_dir -- check Output_save_h5ad in the config (it must be true; "
-                f"module1's contract with module2 is one .h5ad at -o)."
+                f"module1's contract with module2 is two .h5ad files, at -o and "
+                f"--output-hvg)."
             )
+        # processDataAddGRN.py wants the opposite contract from GRNinference.py/
+        # KeyTFidentification.py (see below): it wants .X already log1p-normalized,
+        # HVG-subset and scaled, with PCA/neighbors/UMAP done, so it can reuse module1's
+        # work instead of redoing it. `produced` -- scDock2_gpu.py's own, untouched
+        # output -- is exactly that, so it's copied out here as its own first-class
+        # artifact (rather than only surviving inside extras_dir below, which nothing
+        # downstream is meant to read from).
+        shutil.copy2(produced, output_hvg_path)
+
         # module2's GRNinference.py and KeyTFidentification.py both read -o's `.X` and
         # unconditionally run their own normalize_total + log1p on it -- the same contract
         # the pre-GPU module1 had, so `.X` has to be RAW counts, not something already
-        # normalized. (processDataAddGRN.py doesn't care what `.X` is: it immediately
-        # overwrites it from `adata.layers["spliced"]`.) By the time scDock2_gpu.py writes
-        # this file, its own `.X` has been through normalize_total+log1p, subset to ~2000
-        # HVGs and z-scored (`sc.pp.scale`) -- log-normalized, not raw, and `.raw` (which
+        # normalized. (processDataAddGRN.py reads output_hvg_path instead -- see above --
+        # precisely because it wants the opposite.) By the time scDock2_gpu.py writes this
+        # file, its own `.X` has been through normalize_total+log1p, subset to the
+        # configured number of HVGs (3000 by default) and z-scored (`sc.pp.scale`) --
+        # log-normalized, not raw, and `.raw` (which
         # is untouched by the HVG-subset+scale) is *also* log-normalized, just over every
         # gene instead of only the HVGs (`adata.raw = adata` is taken right after
         # normalize+log1p, before the HVG subset -- see scDock2_gpu.py). Handing either one
@@ -297,7 +323,10 @@ def run_gpu_backend(
 
         # ... and keep the rest (markers.csv, sctype_scores.csv, LIANA tables/figures,
         # docking_protein_list.csv/.txt, config_resolved.yaml, ...) next to it, since
-        # module2/3 don't read them but they're real output, not scratch.
+        # module2/3 don't read them but they're real output, not scratch. (This also
+        # copies a second, redundant copy of PRODUCED_H5AD_NAME in here alongside its
+        # official copy at output_hvg_path -- harmless, left as-is rather than special-
+        # cased out.)
         extras_dir = output_path.parent / f"{output_path.stem}_gpu_extras"
         if extras_dir.exists():
             shutil.rmtree(extras_dir)
@@ -319,7 +348,15 @@ def parse_args() -> argparse.Namespace:
         "configs/module1_config.yaml -- e.g. when module1 is run standalone or as the "
         "first module in run_pipeline.py's --module selection.",
     )
-    parser.add_argument("-o", "--output", required=True, help="Path to write the annotated .h5ad to.")
+    parser.add_argument("-o", "--output", required=True,
+                         help="Path to write the QC-filtered, RAW-count .h5ad to -- "
+                              "module2's GRNinference.py/KeyTFidentification.py input.")
+    parser.add_argument(
+        "--output-hvg",
+        help="Path to write scDock2_gpu.py's own output to (log1p-normalized, HVG-subset, "
+        "scaled .X with PCA/neighbors/UMAP already computed) -- module2's "
+        "processDataAddGRN.py input. Default: alongside -o, named '<stem>_hvg.h5ad'.",
+    )
     parser.add_argument(
         "--config",
         help="Path to module1's config YAML (scDock2_gpu.py's own flat-key schema, see "
@@ -337,8 +374,11 @@ def main() -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
+    output_hvg = args.output_hvg or str(
+        Path(args.output).expanduser().with_name(f"{Path(args.output).stem}_hvg.h5ad")
+    )
     try:
-        run_gpu_backend(args.input, args.output, args.config, args.verbose)
+        run_gpu_backend(args.input, args.output, output_hvg, args.config, args.verbose)
     except subprocess.CalledProcessError as e:
         logger.error("module1 (GPU) failed: %s exited with %d", " ".join(e.cmd), e.returncode)
         sys.exit(e.returncode)
@@ -346,7 +386,7 @@ def main() -> None:
         logger.error("%s", e)
         sys.exit(1)
 
-    logger.info("module1 done. Wrote %s", args.output)
+    logger.info("module1 done. Wrote %s (raw counts) and %s (log1p/HVG/PCA)", args.output, output_hvg)
 
 
 if __name__ == "__main__":

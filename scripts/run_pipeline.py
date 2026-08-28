@@ -21,14 +21,17 @@ that predecessor's output (there may be no such output in this run at all)
 -- point that module's own input at what you want instead, in its own
 --config, exactly as when running it standalone:
     module1: Load_QC_input_files (+ Load_QC_input_type) in --module1_config
-    module2: `adata` in --module2_config
+    module2: `adata` (+ optionally `adata_hvg`) in --module2_config
     module3: `input` in --module3_config
 See each configs/moduleN_config.yaml for the exact key.
 
 Output layout under --output_dir (only the files for the modules actually
 run appear):
     module0_raw.h5ad
-    module1_processed.h5ad
+    module1_processed.h5ad          (raw counts, full gene set -- GRNinference.py/
+                                      KeyTFidentification.py's input)
+    module1_processed_hvg.h5ad      (log1p/HVG/PCA -- processDataAddGRN.py's input;
+                                      see run_module1.py)
     module2/04_key_tf_identification/key_TF_table.csv   (+ module2's other subfolders)
     ranked_candidates.csv
     pipeline_timing.txt
@@ -65,7 +68,8 @@ Example (resume from module2 on a previous run's module1 output, config-supplied
         --ligand_library ligands/library.sdf \\
         --output_dir outputs/run1
 (configs/module2_config.yaml's `adata` must point at outputs/run1/module1_processed.h5ad
-or wherever the earlier run's output actually landed.)
+(+ `adata_hvg` at outputs/run1/module1_processed_hvg.h5ad, optional) or wherever the
+earlier run's output actually landed.)
 """
 
 from __future__ import annotations
@@ -206,6 +210,7 @@ def main() -> None:
 
     module0_out = os.path.join(output_dir, "module0_raw.h5ad")
     module1_out = os.path.join(output_dir, "module1_processed.h5ad")
+    module1_out_hvg = os.path.join(output_dir, "module1_processed_hvg.h5ad")
     module2_dir = os.path.join(output_dir, "module2")
     key_tf_table = os.path.join(module2_dir, KEY_TF_TABLE_RELPATH)
     ranked_out = os.path.join(output_dir, "ranked_candidates.csv") if 3 in modules else None
@@ -224,7 +229,8 @@ def main() -> None:
 
         if 1 in modules:
             step_i += 1
-            module1_cmd = [args.python, RUN_MODULE1, "-o", module1_out, *verbose_flag]
+            module1_cmd = [args.python, RUN_MODULE1, "-o", module1_out,
+                           "--output-hvg", module1_out_hvg, *verbose_flag]
             if 0 in modules:
                 # module0 ran in this same invocation -- wire its output in, as before.
                 module1_cmd += ["-i", module0_out]
@@ -242,9 +248,10 @@ def main() -> None:
                 "--output_dir", module2_dir,
             ]
             if 1 in modules:
-                module2_cmd += ["--adata", module1_out]
-            # else: module2 is the first selected module -- no --adata, its own
-            # --module2_config supplies `adata` instead (see configs/module2_config.yaml).
+                module2_cmd += ["--adata", module1_out, "--adata-hvg", module1_out_hvg]
+            # else: module2 is the first selected module -- no --adata/--adata-hvg, its
+            # own --module2_config supplies `adata`/`adata_hvg` instead (see
+            # configs/module2_config.yaml).
             timings["module2"] = run_step(f"{step_i}/{n_steps} module2", module2_cmd)
 
         if 3 in modules:

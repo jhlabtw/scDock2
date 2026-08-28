@@ -31,9 +31,19 @@ one `--module2_config` instead of forwarding seven individual flags.
 first module in run_pipeline.py's --module selection, with no module1
 output to hand it) and `adata` is read from --config instead.
 
+--adata-hvg is also optional: module1 now produces two files (see
+run_module1.py) -- --adata (raw counts, full gene set) goes to
+GRNinference.py/KeyTFidentification.py as before, while --adata-hvg
+(log1p-normalized, HVG-subset, scaled, with PCA/neighbors/UMAP already
+computed) goes to processDataAddGRN.py instead, so it can reuse module1's
+log1p/HVG/PCA rather than recomputing them. Omit --adata-hvg and
+processDataAddGRN.py gets --adata too, falling back to its old behavior of
+redoing QC/normalize/HVG/PCA from scratch.
+
 Example (standalone):
     python run_module2.py \\
         --adata module1_processed.h5ad \\
+        --adata-hvg module1_processed_hvg.h5ad \\
         --config configs/module2_config.yaml \\
         --output_dir results/module2
 """
@@ -60,9 +70,17 @@ def parse_args():
     )
     parser.add_argument(
         "--adata",
-        help="Path to input .h5ad file (module1's output). Optional: omit it to read "
-        "`adata` from --config instead -- e.g. when module2 is run standalone or as the "
-        "first module in run_pipeline.py's --module selection.",
+        help="Path to input .h5ad file (module1's raw-count output). Optional: omit it to "
+        "read `adata` from --config instead -- e.g. when module2 is run standalone or as "
+        "the first module in run_pipeline.py's --module selection.",
+    )
+    parser.add_argument(
+        "--adata-hvg",
+        help="Path to module1's log1p-normalized, HVG-subset, PCA/neighbors/UMAP-computed "
+        ".h5ad (module1's --output-hvg). Used for processDataAddGRN.py instead of --adata, "
+        "so it can reuse module1's log1p/HVG/PCA. Optional: omit to read `adata_hvg` from "
+        "--config, or fall back to --adata itself (processDataAddGRN.py then redoes "
+        "QC/normalize/HVG/PCA from scratch, as before).",
     )
     parser.add_argument(
         "--config", required=True,
@@ -124,6 +142,7 @@ def run_full_pipeline(
     motif_path,
     species,
     output_dir,
+    adata_hvg=None,
     processing=True,
     include_ambiguous=True,
     class_key="leiden",
@@ -136,6 +155,12 @@ def run_full_pipeline(
     Importable entry point shared by this script's `main()` (CLI) and
     `run_pipeline.py` (whole-workflow orchestration).
 
+    adata_hvg: module1's log1p/HVG/PCA-carrying output (its --output-hvg). Only
+    processDataAddGRN.py reads it; GRNinference.py/KeyTFidentification.py always
+    read `adata` (raw counts). Defaults to `adata` itself when omitted, which
+    makes processDataAddGRN.py redo QC/normalize/HVG/PCA from scratch instead
+    of reusing module1's.
+
     Returns
     -------
     dict with `grn_parquet`, `processed_adata`, `output_adata`, `key_tf_table`
@@ -143,6 +168,7 @@ def run_full_pipeline(
     step).
     """
     os.makedirs(output_dir, exist_ok=True)
+    adata_hvg = adata_hvg or adata
 
     grn_dir = os.path.join(output_dir, "01_grn_inference")
     velo_dir = os.path.join(output_dir, "02_process_add_grn")
@@ -174,7 +200,7 @@ def run_full_pipeline(
         "2/4 processDataAddGRN",
         [
             python, PROCESS_DATA_SCRIPT,
-            "--adata", adata,
+            "--adata", adata_hvg,
             "--grn", grn_parquet,
             "--output_dir", velo_dir,
             "--species", species,
@@ -241,6 +267,7 @@ def main():
             "is the first module run in run_pipeline.py's --module selection)."
         )
         sys.exit(1)
+    adata_hvg = args.adata_hvg or config.get("adata_hvg")
 
     try:
         result = run_full_pipeline(
@@ -250,6 +277,7 @@ def main():
             motif_path=config["motif_path"],
             species=species,
             output_dir=args.output_dir,
+            adata_hvg=adata_hvg,
             processing=config.get("processing", True),
             include_ambiguous=config.get("include_ambiguous", True),
             class_key=config.get("class_key", "leiden"),
