@@ -93,36 +93,44 @@ def ensure_spliced_unspliced(adata, include_ambiguous=True):
 
 
 def run_processing(adata, output_dir):
-    # Filter low expressed genes and cells
-    #sc.pp.filter_genes(adata, min_cells=10)
-    #sc.pp.filter_cells(adata, min_genes=200)
     adata.var["Gene"] = adata.var_names
     adata.obs["CellID"] = adata.obs_names
 
-    # Remain splcied to adata.X
-    adata.X = adata.layers["spliced"].copy()
-    sc.pp.calculate_qc_metrics(adata, inplace=True)
-
+    # Velocity-specific gene filtering (needs enough *shared* spliced+unspliced counts) --
+    # independent of whatever adata.X currently holds, so this runs regardless of whether
+    # X/HVG/PCA below get reused from module1 or computed from scratch.
+    
     scv.pp.filter_genes(adata, min_shared_counts=20)
+    
 
-    # Re-filter cells that ended up with zero counts among the remaining
-    # genes; otherwise normalize_per_cell divides by zero and produces
-    # inf values that break highly_variable_genes downstream.
-    sc.pp.filter_cells(adata, min_counts=1)
-
-    # Normalize the adata.X, spliced/Unspliced
+    # Re-filter cells that ended up with zero spliced counts among the remaining genes;
+    # otherwise normalize_per_cell (below, or inside scv.pp.moments later) divides by zero
+    # and produces inf values that break highly_variable_genes/moments downstream. Filtered
+    # on the spliced layer directly, not adata.X -- when X is already module1's log1p/scaled
+    # representation (see below), summing it wouldn't mean "counts" any more.
+    _spliced_totals = np.asarray(adata.layers["spliced"].sum(axis=1)).ravel()
+    adata = adata[_spliced_totals > 0].copy()
     scv.pp.normalize_per_cell(adata)
-    sc.pp.log1p(adata)
-    sc.pp.highly_variable_genes(adata, n_top_genes=3000)
-    adata = adata[:, adata.var["highly_variable"]].copy()
 
-    # Reuse an existing embedding (e.g. from a pre-processed reference atlas)
-    # if one is already present, instead of recomputing PCA from scratch on
-    # the HVG-filtered spliced counts.
-    n_pcs = 30
-    if "X_pca" not in adata.obsm or adata.obsm["X_pca"].shape[1] < n_pcs:
+    # Reuse module1's log1p-normalized, HVG-selected X when this adata already carries it
+    # (module1's --output-hvg / adata_annotated_sctype.h5ad: "highly_variable" set and a
+    # scaled, HVG-only X) instead of redoing normalize/log1p/HVG-selection here. Falls back
+    # to computing them from the spliced layer -- the old behavior -- when they're missing,
+    # e.g. run standalone on data that never went through module1.
+    if "highly_variable" not in adata.var.columns or not adata.var["highly_variable"].any():
+        adata.X = adata.layers["spliced"].copy()
+        sc.pp.log1p(adata)
+        sc.pp.highly_variable_genes(adata, n_top_genes=3000)
+        adata = adata[:, adata.var["highly_variable"]].copy()
+
+    # Reuse an existing embedding (module1's PCA, or one from a pre-processed reference
+    # atlas) if one is already present, instead of recomputing PCA from scratch on the
+    # HVG-filtered spliced counts. n_pcs follows however many components that embedding
+    # actually has, rather than a hardcoded number, so a reused PCA is used in full.
+    if "X_pca" not in adata.obsm:
         sc.tl.pca(adata)
-    sc.pp.neighbors(adata, n_pcs=n_pcs, n_neighbors=50)
+        n_pcs = adata.obsm["X_pca"].shape[1]
+        sc.pp.neighbors(adata, n_pcs=n_pcs, n_neighbors=50)
 
     # Keep module1's own cluster identity instead of overwriting it with a fresh
     # leiden run: module1's obs["leiden"] survives untouched through the filtering/
@@ -137,7 +145,10 @@ def run_processing(adata, output_dir):
               "in with this adata; running a fresh leiden here instead.")
         sc.tl.leiden(adata, resolution=1)
 
-    sc.tl.umap(adata)
+    # Same reuse logic as leiden above: keep module1's own UMAP embedding when this
+    # adata already carries one instead of recomputing it.
+    if "X_umap" not in adata.obsm:
+        sc.tl.umap(adata)
     scv.pp.moments(adata, n_pcs=None, n_neighbors=None)
 
     scv.pl.scatter(

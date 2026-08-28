@@ -9,6 +9,12 @@
 # from the CLI (e.g. module2 run standalone, or as the first module in run_pipeline.py's
 # --module selection, with no module1 output to hand it). Ignored when --adata is passed.
 
+# adata_hvg: /path/to/module1_processed_hvg.h5ad  # optional — module1's log1p-normalized,
+# HVG-subset, PCA/neighbors/UMAP-computed output (its --output-hvg). Only read when
+# --adata-hvg is omitted from the CLI. Used for processDataAddGRN.py instead of adata, so
+# it can reuse module1's log1p/HVG/PCA. Omit entirely (both here and on the CLI) and
+# processDataAddGRN.py falls back to adata, redoing QC/normalize/HVG/PCA from scratch.
+
 tf_list_path: /path/to/tf_list.txt # flashSCENIC TF list
 feathers_path: # cisTarget ranking databases
   - /path/to/db1.feather
@@ -19,5 +25,5 @@ processing: true # run full QC/normalize/cluster in processDataAddGRN.py
 include_ambiguous: true # fold the 'ambiguous' layer into 'spliced' (mature+ambiguous) in
 # processDataAddGRN.py's ensure_spliced_unspliced(); false keeps 'spliced' as mature-only
 # and leaves 'ambiguous' as its own untouched layer
-class_key: leiden # adata.obs column RegVelo_analysis.py colors its class-level plot by
+class_key: cell_type # adata.obs column RegVelo_analysis.py colors its class-level plot by
 # top_n_tfs: 50   # optional — keep all identified TFs if omitted
