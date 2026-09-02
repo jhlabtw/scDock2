@@ -47,6 +47,6 @@ from .run_liana import (                                  # noqa: F401
     select_top_comparison, select_top_single, protein_list, write_docking_inputs,
 )
 from .representation import (                             # noqa: F401
-    assert_raw_counts, batch_confound_report, validate_scvi_nuisance_keys,
+    _to_host, assert_raw_counts, batch_confound_report, validate_scvi_nuisance_keys,
     run_scvi, representation_diagnostics,
 )

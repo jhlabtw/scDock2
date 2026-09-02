@@ -41,9 +41,17 @@ that:
 -i is optional: omit it (e.g. running module1 standalone, or as the first
 module in run_pipeline.py's --module selection, with no module0 output to
 hand it) and Load_QC_input_files/Load_QC_input_type are read from --config
-instead — see configs/module1_config.yaml. Since nothing stages that path
-into the container in that case, it must already be visible there: under
-/work (this repo) or /data (mounted from ./data or $SCDOCK_DATA).
+instead — see configs/module1_config.yaml. Nothing stages that path into
+the container in that case, so it's translated in place instead (see
+_resolve_config_input_path): write it the ordinary, host-relative way and
+it just has to resolve under /work (this repo) or /data (mounted from
+./data or $SCDOCK_DATA) for the container to see it.
+Load_QC_input_type can then be any format scDock2_gpu.py itself reads --
+"h5ad", "10x", "multi10x", "h5" or "txt" -- not just "h5ad": for the raw
+10x-family formats, scDock2_gpu.py writes its own full-gene, pre-HVG
+raw-counts snapshot (adata_raw_counts_full.h5ad) into output_dir, which this
+wrapper reads back for the raw-counts recovery step described above instead
+of re-reading the original 10x/h5/txt files itself.
 
 Example:
     python run_module1.py -i module0_raw.h5ad -o module1_processed.h5ad \\
@@ -129,11 +137,12 @@ def _host_to_container(path: Path) -> str:
 def _container_to_host(container_path: str) -> Path:
     """Inverse of _host_to_container, also covering the read-only /data mount.
 
-    Only used for a config-supplied Load_QC_input_files (input_path is None in
-    run_gpu_backend) -- the /work and /data mounts are the only two a config's
-    input path can name and still be readable from the host. $SCDOCK_DATA is read
-    from this process's own environment because docker-compose.gpu.yaml resolves
-    it from the host env at `up` time too, i.e. the same env this process runs in.
+    Only used for a config-supplied Load_QC_input_files with Load_QC_input_type:
+    "h5ad" (input_path is None and config_input_type == "h5ad" in run_gpu_backend) --
+    the /work and /data mounts are the only two a config's input path can name and
+    still be readable from the host. $SCDOCK_DATA is read from this process's own
+    environment because docker-compose.gpu.yaml resolves it from the host env at
+    `up` time too, i.e. the same env this process runs in.
     """
     if container_path.startswith("/work/"):
         return REPO_ROOT / container_path.removeprefix("/work/")
@@ -144,6 +153,45 @@ def _container_to_host(container_path: str) -> Path:
         f"Load_QC_input_files={container_path!r} isn't under /work or /data -- those are "
         "the only two paths docker-compose.gpu.yaml mounts into the GPU container, so "
         "nothing else is readable from there (or, for this recovery step, from the host)."
+    )
+
+
+def _resolve_config_input_path(raw: str) -> str:
+    """Translate a config-supplied Load_QC_input_files into the container path
+    scDock2_gpu.py actually needs to read, so the config can name it the ordinary,
+    host-relative way (e.g. "./data/raw", matching the repo's own top-level data/ the
+    same way -o/-i paths are given on the command line) instead of the container-internal
+    "/work/..."/"/data/..." form.
+
+    Already-container form passes through untouched, so an existing config that already
+    writes "/work/..." or "/data/..." keeps working. Anything else is resolved as a host
+    path -- relative paths against REPO_ROOT, matching this process's own cwd-independence
+    elsewhere (see _run's cwd=REPO_ROOT) -- and must land under REPO_ROOT (-> /work/...) or
+    under the SCDOCK_DATA directory (-> /data/...), the only two docker-compose.gpu.yaml
+    mounts into the container; anything else isn't visible there and is refused up front
+    rather than failing obscurely once scDock2_gpu.py tries to read it.
+    """
+    if raw.startswith(("/work/", "/data/")) or raw in ("/work", "/data"):
+        return raw
+    host_path = Path(raw).expanduser()
+    if not host_path.is_absolute():
+        host_path = REPO_ROOT / host_path
+    host_path = host_path.resolve()
+    try:
+        return f"/work/{host_path.relative_to(REPO_ROOT).as_posix()}"
+    except ValueError:
+        pass
+    data_dir = Path(os.environ.get("SCDOCK_DATA", REPO_ROOT / "data")).resolve()
+    try:
+        return f"/data/{host_path.relative_to(data_dir).as_posix()}"
+    except ValueError:
+        pass
+    raise RuntimeError(
+        f"Load_QC_input_files={raw!r} resolves to {host_path}, which is under neither "
+        f"{REPO_ROOT} (the /work mount) nor {data_dir} (the /data mount, from "
+        "$SCDOCK_DATA or ./data) -- docker-compose.gpu.yaml doesn't mount anything else "
+        "into the GPU container, so scDock2_gpu.py could not read it from there. Move the "
+        "data under one of those two, or point $SCDOCK_DATA at wherever it already lives."
     )
 
 
@@ -158,10 +206,15 @@ def run_gpu_backend(
     or standalone with a host-side .h5ad) and it gets staged in and forced onto the
     config as usual. Omit it -- e.g. run_pipeline.py running module1 as the first
     module in a --module selection, with no module0 output to hand it -- and
-    Load_QC_input_files/Load_QC_input_type are read from --config instead and used
-    as-is, unstaged. Since nothing copies that path into the container in that case,
-    it has to already be visible there: under /work (this repo) or /data (mounted
-    from ./data or $SCDOCK_DATA -- see docker-compose.gpu.yaml).
+    Load_QC_input_files/Load_QC_input_type are read from --config instead. Nothing
+    copies that path into the container in that case, so it's translated in place
+    instead (_resolve_config_input_path): write it the ordinary, host-relative way
+    and it just has to resolve under /work (this repo) or /data (mounted from ./data
+    or $SCDOCK_DATA -- see docker-compose.gpu.yaml). Load_QC_input_type
+    can be "h5ad", "10x", "multi10x", "h5" or "txt" here -- whatever scDock2_gpu.py
+    itself reads; the raw-counts recovery below reads back scDock2_gpu.py's own
+    adata_raw_counts_full.h5ad for the non-h5ad formats, rather than re-reading the
+    original 10x/h5/txt files on the host.
     """
     if shutil.which("docker") is None:
         raise RuntimeError(
@@ -200,6 +253,19 @@ def run_gpu_backend(
             with open(config_path) as f:
                 cfg = yaml.safe_load(f) or {}
 
+        # Resolved below, once the input's format is known -- the raw-counts recovery in
+        # step 4 reads this back to give module2 raw counts over the full, QC-surviving
+        # gene set (not the log1p/HVG/scaled `.X` scDock2_gpu.py itself produces):
+        #  - h5ad (from -i, or config-supplied): the host path of that .h5ad -- read
+        #    directly, which also recovers module0's mature/nascent/ambiguous/spliced/
+        #    unspliced layers when present.
+        #  - 10x/multi10x/h5/txt (config-supplied only -- -i always names a module0
+        #    .h5ad): resolved after the container run instead, to
+        #    output_dir/adata_raw_counts_full.h5ad -- see recover_from_container_artifact
+        #    below and scDock2_gpu.py's own write of that file.
+        original_input_path: Path | None = None
+        recover_from_container_artifact = False
+
         if input_path is not None:
             staged_input = staging / "input.h5ad"
             shutil.copy2(input_path, staged_input)
@@ -221,20 +287,24 @@ def run_gpu_backend(
                     "run_pipeline.py needs when module1 is the first module run in a "
                     "--module selection, with no module0 output to hand it."
                 )
-            # The raw-counts recovery in step 4 below has to re-read the actual input file,
-            # which only ad.read_h5ad's when Load_QC_input_type is "h5ad" -- the same type
-            # -i always forces. A 10x/multi10x/h5/txt input can still run through
-            # scDock2_gpu.py fine, but this wrapper's raw-counts recovery can't handle it,
-            # so it's refused here rather than silently handing module2 log-normalized data.
-            if cfg.get("Load_QC_input_type") != "h5ad":
+            cfg["Load_QC_input_files"] = _resolve_config_input_path(str(cfg["Load_QC_input_files"]))
+            config_input_type = cfg.get("Load_QC_input_type", "multi10x")
+            if config_input_type not in ("h5ad", "10x", "multi10x", "h5", "txt"):
                 raise RuntimeError(
-                    "module1's config-supplied Load_QC_input_files must have "
-                    f"Load_QC_input_type: h5ad (got {cfg.get('Load_QC_input_type')!r}) -- "
-                    "run_module1.py's contract with module2 needs raw counts recovered from "
-                    "the original input file, which this wrapper only knows how to re-read "
-                    "as .h5ad."
+                    "module1's config-supplied Load_QC_input_type must be one of 'h5ad', "
+                    f"'10x', 'multi10x', 'h5' or 'txt' (got {config_input_type!r}) -- these "
+                    "are the formats scDock2_gpu.py itself reads."
                 )
-            original_input_path = _container_to_host(cfg["Load_QC_input_files"])
+            if config_input_type == "h5ad":
+                original_input_path = _container_to_host(cfg["Load_QC_input_files"])
+            else:
+                # multi10x/10x is a directory of per-sample subdirectories and h5/txt is one
+                # file per sample -- none is a single AnnData run_module1.py could re-read on
+                # the host the way it does for h5ad, and none carries module0's
+                # mature/nascent/ambiguous/spliced/unspliced layers to begin with (only an
+                # h5ad coming out of module0 does). So raw-counts recovery instead reads back
+                # adata_raw_counts_full.h5ad once the container run below has produced it.
+                recover_from_container_artifact = True
         # -o always wins over whatever a copied-over config says, regardless of -i.
         cfg["output_dir"] = _host_to_container(staged_out)
         if verbose:
@@ -251,6 +321,16 @@ def run_gpu_backend(
             "-e", f"SCDOCK_CONFIG={_host_to_container(staged_config)}",
             "backend", "python", "-u", GPU_SCRIPT_IN_CONTAINER,
         ])
+
+        if recover_from_container_artifact:
+            original_input_path = staged_out / "adata_raw_counts_full.h5ad"
+            if not original_input_path.exists():
+                raise RuntimeError(
+                    f"scDock2_gpu.py finished but {original_input_path.name} is missing "
+                    f"from its output_dir -- expected for a non-h5ad Load_QC_input_type "
+                    f"(check Output_save_h5ad in the config; it must be true, same as for "
+                    f"{PRODUCED_H5AD_NAME})."
+                )
 
         # 4) hand module2 the two files it actually reads back to the caller.
         produced = staged_out / PRODUCED_H5AD_NAME
