@@ -1,171 +1,199 @@
 #!/usr/bin/env python
-"""module3: candidate genes -> protein structures -> GPU docking -> ranked report.
+"""module3: launch DiffDock NIM and run the scDock2 docking pipeline.
 
-Input : module2's candidate target-gene table (`key_TF_table.csv`, from
-        `run_module2.py` / `KeyTFidentification.py`) — one row per TF,
-        columns `gene_name`, `out_degree`, `degrees`, `average_expression`.
-Output: a ranked drug-candidate table, written to `-o`.
+Pipeline (see m3main_script/prepare.txt for the manual equivalent, and
+https://docs.nvidia.com/nim/bionemo/diffdock/latest/getting-started.html#launch-diffdock-nim
+for the DiffDock NIM container itself):
+    receptor download -> DiffDock NIM batch docking -> top-pose extraction ->
+    Uni-Dock local refinement
 
-Pipeline: map genes to protein structures -> load the ligand library ->
-dock every (target structure, ligand) pair on GPU -> rank by score.
+This is a thin wrapper, not the implementation: the actual pipeline steps live in
+m3main_script/ (receptor_download.py, diffdock_nim_runner.py, extract_pose.py,
+unidock_runner.py), orchestrated by m3main_script/run_m3.py, which needs a running
+DiffDock NIM container on the GPU. What this wrapper does, so the caller never has to
+set that container up by hand:
 
-`dock_one` is the only function that should actually touch the GPU
-docking engine; `map_genes_to_structures`/`load_ligand_library` are the
-seams for structure-database lookup and cheminformatics I/O (e.g. RDKit)
-respectively — all three are left as explicit placeholders since which
-structure DB / docking engine / ligand format to use hasn't been decided
-yet.
+  1. `docker login nvcr.io` using NGC_API_KEY (from --config, or the NGC_API_KEY
+     environment variable -- get a key at https://org.ngc.nvidia.com/account/api-key)
+  2. starts the DiffDock NIM container if it isn't already running (a no-op, not a
+     restart, if it's already up -- avoids paying model-load time on every run)
+  3. waits for the container's /v1/health/ready to report ready
+  4. runs `m3main_script/run_m3.py --project PROJECT_FOLDER --drug-folder DRUG_FOLDER`
 
--i is optional: omit it (e.g. running module3 standalone, or as the first
-module in run_pipeline.py's --module selection, with no module2 output to
-hand it) and `input` is read from --config instead.
+PROJECT_FOLDER/DRUG_FOLDER come from --config by default; --project/--drug-folder
+override them on the command line. See m3main_script/run_m3.py --help (or
+m3main_script/prepare.txt) for what they need to contain: PROJECT_FOLDER/
+protein_list.txt (one gene symbol per line) and DRUG_FOLDER/*.sdf.
 
 Example:
-    python run_module3.py -i key_TF_table.csv -l ligands/library.sdf \\
-        -o ranked_candidates.csv --config configs/module3_config.yaml
+    python run_module3.py --config configs/module3_config.yaml
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
+import shutil
+import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
+import requests
 import yaml
 
 logger = logging.getLogger(__name__)
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+RUN_M3 = SCRIPT_DIR / "m3main_script" / "run_m3.py"
 
-def map_genes_to_structures(protein_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Map each candidate gene to a protein structure file (e.g. PDB/AlphaFold id).
+# DiffDock NIM container settings -- fixed to match the launch command documented in
+# m3main_script/prepare.txt / NVIDIA's own "Launch DiffDock NIM" instructions. Only
+# NGC_API_KEY/PROJECT_FOLDER/DRUG_FOLDER are meant to vary run-to-run (see --config).
+DOCKER_IMAGE = "nvcr.io/nim/mit/diffdock:2.3.0"
+CONTAINER_NAME = "diffdock-nim"
+HOST_PORT = 8000  # must stay 8000: diffdock_nim_runner.py (called by run_m3.py) hits http://localhost:8000 and has no override wired through run_m3.py.
+GPU_DEVICE = "0"
+SHM_SIZE = "2G"
+READY_URL = f"http://localhost:{HOST_PORT}/v1/health/ready"
+READY_TIMEOUT_S = 30 * 60
+READY_POLL_S = 10
 
-    Returns the same rows as `protein_list` with a `target_structure` key
-    added. A gene may map to zero structures (drop it) or more than one
-    (one row per structure).
+
+def _run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
+    logger.debug("+ %s", " ".join(cmd))
+    return subprocess.run(cmd, **kwargs)
+
+
+def docker_login(ngc_api_key: str) -> None:
+    """`docker login nvcr.io --username='$oauthtoken' --password=$NGC_API_KEY`,
+    but fed via stdin (--password-stdin) instead of argv, so the key never shows up
+    in `ps`/shell history/docker's own command-line logging."""
+    logger.info("Logging in to nvcr.io...")
+    result = _run(
+        ["docker", "login", "nvcr.io", "--username=$oauthtoken", "--password-stdin"],
+        input=ngc_api_key, text=True, capture_output=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"docker login nvcr.io failed:\n{result.stderr.strip()}")
+    logger.info("docker login OK")
+
+
+def container_running(name: str) -> bool:
+    result = _run(
+        ["docker", "ps", "--filter", f"name=^{name}$", "--filter", "status=running", "-q"],
+        capture_output=True, text=True, check=True,
+    )
+    return bool(result.stdout.strip())
+
+
+def container_exists(name: str) -> bool:
+    result = _run(
+        ["docker", "ps", "-a", "--filter", f"name=^{name}$", "-q"],
+        capture_output=True, text=True, check=True,
+    )
+    return bool(result.stdout.strip())
+
+
+def start_diffdock_nim(ngc_api_key: str) -> None:
+    """Start the DiffDock NIM container in the background if it isn't already
+    running. Equivalent to:
+
+        docker run --rm -it --name diffdock-nim \\
+            --runtime=nvidia -e NVIDIA_VISIBLE_DEVICES=0 \\
+            --shm-size=2G --ulimit memlock=-1 --ulimit stack=67108864 \\
+            -e NGC_API_KEY=$NGC_API_KEY -p 8000:8000 nvcr.io/nim/mit/diffdock:2.3.0
+
+    run detached (-d instead of -it) so this script can wait for readiness and then
+    move on to run_m3.py, instead of blocking on an attached foreground container.
     """
-    raise NotImplementedError
+    if container_running(CONTAINER_NAME):
+        logger.info("DiffDock NIM container %r already running.", CONTAINER_NAME)
+        return
 
+    if container_exists(CONTAINER_NAME):
+        # --rm normally removes it on exit; this only matters if a previous run
+        # crashed without cleaning up. Remove it so --name below doesn't conflict.
+        logger.info("Removing stale container %r...", CONTAINER_NAME)
+        _run(["docker", "rm", "-f", CONTAINER_NAME], check=True, capture_output=True)
 
-def load_ligand_library(library_path: str) -> list[Any]:
-    """Load candidate drug/ligand molecules (e.g. SDF via RDKit)."""
-    raise NotImplementedError
-
-
-def build_jobs(targets: list[dict[str, Any]], ligands: list[Any]) -> list[dict[str, Any]]:
-    """One docking job per (cluster, target_structure), each against the
-    whole ligand library.
-    """
-    return [
-        {
-            "cluster_id": t["cluster_id"],
-            "gene": t["gene"],
-            "target_structure": t["target_structure"],
-            "ligands": ligands,
-        }
-        for t in targets
-    ]
-
-
-def dock_one(target_structure: str, ligand: Any, *, engine_config: dict[str, Any]) -> float:
-    """Run a single docking calculation, return a binding score.
-
-    This is the only function that should actually touch the GPU docking
-    engine. Everything else in this file is orchestration around it.
-    """
-    raise NotImplementedError
-
-
-def run_docking(jobs: list[dict[str, Any]], config: dict[str, Any]) -> list[dict[str, Any]]:
-    engine_config = config.get("engine", {})
-    results: list[dict[str, Any]] = []
-
-    for job in jobs:
-        for ligand in job["ligands"]:
-            score = dock_one(job["target_structure"], ligand, engine_config=engine_config)
-            results.append(
-                {
-                    "cluster_id": job["cluster_id"],
-                    "gene": job["gene"],
-                    "target_structure": job["target_structure"],
-                    "ligand": ligand,
-                    "score": score,
-                }
-            )
-    return results
-
-
-def to_dataframe(results: list[dict[str, Any]]) -> pd.DataFrame:
-    return pd.DataFrame(results)
-
-
-def rank_per_cluster(df: pd.DataFrame, *, top_k: int = 10) -> pd.DataFrame:
-    """Keep the top-k lowest (best) scoring ligands per cluster."""
-    return (
-        df.sort_values("score")
-        .groupby("cluster_id", group_keys=False)
-        .head(top_k)
-        .reset_index(drop=True)
+    logger.info("Starting DiffDock NIM container %r (%s) on port %d...",
+                CONTAINER_NAME, DOCKER_IMAGE, HOST_PORT)
+    _run(
+        [
+            "docker", "run", "-d", "--rm",
+            "--name", CONTAINER_NAME,
+            "--runtime=nvidia",
+            "-e", f"NVIDIA_VISIBLE_DEVICES={GPU_DEVICE}",
+            "--shm-size", SHM_SIZE,
+            "--ulimit", "memlock=-1",
+            "--ulimit", "stack=67108864",
+            "-e", f"NGC_API_KEY={ngc_api_key}",
+            "-p", f"{HOST_PORT}:8000",
+            DOCKER_IMAGE,
+        ],
+        check=True,
     )
 
 
-def run(
-    protein_list: list[dict[str, Any]],
-    ligand_library_path: str,
-    config: dict[str, Any],
-    output_path: str | Path,
-) -> pd.DataFrame:
-    """module3's entry point.
+def wait_for_ready(timeout_s: float = READY_TIMEOUT_S) -> None:
+    logger.info("Waiting for DiffDock NIM to become ready (%s)...", READY_URL)
+    deadline = time.monotonic() + timeout_s
+    last_log = 0.0
 
-    Parameters
-    ----------
-    protein_list        : module2's candidate target-gene rows (each needs
-                           at least `cluster_id`/`gene`; see
-                           `run_module2.py`'s `key_TF_table.csv`).
-    ligand_library_path : path to the ligand library (e.g. .sdf).
-    config               : `engine` (docking engine settings) + `top_k`.
-    output_path           : where to write the ranked results CSV.
+    while True:
+        try:
+            response = requests.get(READY_URL, timeout=10)
+            if response.ok:
+                try:
+                    ready = response.json()
+                except ValueError:
+                    ready = response.text.strip().lower()
+                if ready in (True, "true"):
+                    logger.info("DiffDock NIM is ready.")
+                    return
+        except requests.RequestException:
+            pass
 
-    Returns
-    -------
-    The ranked results DataFrame (also written to `output_path` as a side effect).
-    """
-    targets = map_genes_to_structures(protein_list)
-    ligands = load_ligand_library(ligand_library_path)
-    jobs = build_jobs(targets, ligands)
-    results = run_docking(jobs, config)
+        now = time.monotonic()
+        if now >= deadline:
+            raise RuntimeError(
+                f"DiffDock NIM did not become ready within {timeout_s:.0f}s. It may "
+                f"still be loading the model, or startup failed -- check "
+                f"`docker logs {CONTAINER_NAME}`."
+            )
+        if now - last_log > 60:
+            logger.info("...still waiting (%.0fs elapsed)", timeout_s - (deadline - now))
+            last_log = now
+        time.sleep(READY_POLL_S)
 
-    df = to_dataframe(results)
-    ranked = rank_per_cluster(df, top_k=config.get("top_k", 10))
 
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    ranked.to_csv(output_path, index=False)
-    return ranked
+def run_m3(project_folder: str, drug_folder: str) -> None:
+    logger.info(
+        "Running module3 pipeline (receptor download -> DiffDock -> pose "
+        "extraction -> Uni-Dock)..."
+    )
+    result = subprocess.run(
+        [sys.executable, str(RUN_M3), "--project", project_folder, "--drug-folder", drug_folder],
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"run_m3.py failed with exit code {result.returncode}")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="module3: candidate genes -> structures -> GPU docking -> ranked report."
+        description="module3: launch DiffDock NIM and run the scDock2 docking pipeline "
+        "(receptor download -> DiffDock NIM -> pose extraction -> Uni-Dock refinement)."
     )
     parser.add_argument(
-        "-i", "--input",
-        help="Path to module2's candidate TF table (key_TF_table.csv). Optional: omit it "
-        "to read `input` from --config instead -- e.g. when module3 is run standalone or "
-        "as the first module in run_pipeline.py's --module selection.",
+        "--config", required=True,
+        help="Path to module3's config YAML (NGC_API_KEY, PROJECT_FOLDER, DRUG_FOLDER; "
+        "see configs/module3_config.yaml).",
     )
-    parser.add_argument(
-        "-l", "--ligand_library", required=True,
-        help="Path to the ligand library file (e.g. .sdf).",
-    )
-    parser.add_argument("-o", "--output", required=True, help="Path to write ranked_candidates.csv to.")
-    parser.add_argument(
-        "--config",
-        help="Path to module3's config YAML (`engine`/`top_k`, see "
-        "configs/module3_config.yaml). `top_k` defaults to 10 if omitted.",
-    )
+    parser.add_argument("--project", help="Override PROJECT_FOLDER from --config.")
+    parser.add_argument("--drug-folder", help="Override DRUG_FOLDER from --config.")
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable debug-level logging.")
     return parser.parse_args()
 
@@ -177,22 +205,42 @@ def main() -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    config: dict = {}
-    if args.config:
-        with open(args.config) as f:
-            config = yaml.safe_load(f) or {}
+    if shutil.which("docker") is None:
+        logger.error("module3 needs the `docker` CLI on PATH to run the DiffDock NIM container.")
+        sys.exit(1)
 
-    input_path = args.input or config.get("input")
-    if not input_path:
+    with open(args.config) as f:
+        config: dict = yaml.safe_load(f) or {}
+
+    ngc_api_key = config.get("NGC_API_KEY") or os.environ.get("NGC_API_KEY")
+    if not ngc_api_key:
         logger.error(
-            "No input table: pass -i/--input, or set `input` in --config (e.g. when "
-            "module3 is the first module run in run_pipeline.py's --module selection)."
+            "No NGC API key: set NGC_API_KEY in --config, or export it as an "
+            "environment variable before running "
+            "(https://org.ngc.nvidia.com/account/api-key)."
         )
         sys.exit(1)
 
-    protein_list = pd.read_csv(input_path).to_dict(orient="records")
-    ranked = run(protein_list, args.ligand_library, config, args.output)
-    logger.info("module3 done. Wrote %s (%d rows).", args.output, len(ranked))
+    project_folder = args.project or config.get("PROJECT_FOLDER")
+    if not project_folder:
+        logger.error("No PROJECT_FOLDER: pass --project, or set PROJECT_FOLDER in --config.")
+        sys.exit(1)
+
+    drug_folder = args.drug_folder or config.get("DRUG_FOLDER")
+    if not drug_folder:
+        logger.error("No DRUG_FOLDER: pass --drug-folder, or set DRUG_FOLDER in --config.")
+        sys.exit(1)
+
+    try:
+        docker_login(ngc_api_key)
+        start_diffdock_nim(ngc_api_key)
+        wait_for_ready()
+        run_m3(project_folder, drug_folder)
+    except (RuntimeError, subprocess.CalledProcessError) as e:
+        logger.error("%s", e)
+        sys.exit(1)
+
+    logger.info("module3 done.")
 
 
 if __name__ == "__main__":
