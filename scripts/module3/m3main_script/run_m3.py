@@ -91,6 +91,7 @@ def main():
 
     protein_dir = project / "protein"
     diffdock_output = project / "diffdock_results"
+    unidock_output = project / "unidock_results"
 
     pipeline_start = time.perf_counter()
     timings = {}
@@ -216,6 +217,11 @@ def main():
             / gene
         )
 
+        gene_unidock_output = (
+            unidock_output
+            / gene
+        )
+
 
         # ====================================================
         # Step 2 - DiffDock
@@ -289,6 +295,9 @@ def main():
 
                 "--diffdock-output",
                 str(gene_output),
+
+                "--output",
+                str(gene_unidock_output),
             ],
 
             f"ERROR: Uni-Dock failed at {gene}",
