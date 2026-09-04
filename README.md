@@ -104,6 +104,20 @@ module1 是例外：它的分析本身跑在另一個環境裡（見上面目錄
 `run_module1.py` 執行時會自動把 `docker-compose.gpu.yaml` 那個容器啟動起來，
 不用手動先 `docker compose up`。
 
+module2 需要下載 GRN 推論相關檔案, 並把這些檔案路徑寫入 Module2 config file 中，TF list 可以至 [SCENICprotocol](https://github.com/aertslab/SCENICprotocol) 進行下載，或是取用由該處下載的範例檔  `./examples/scenic_dataset` 中取用
+```bash
+# Get the GRN inference requirement files
+## Feather file download
+wget https://resources.aertslab.org/cistarget/databases/homo_sapiens/hg38/refseq_r80/mc_v10_clust/gene_based/hg38_10kbp_up_10kbp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather
+wget https://resources.aertslab.org/cistarget/databases/homo_sapiens/hg38/refseq_r80/mc_v10_clust/gene_based/hg38_500bp_up_100bp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather
+# Check the file content
+wget https://resources.aertslab.org/cistarget/databases/homo_sapiens/hg38/refseq_r80/mc_v10_clust/gene_based/hg38_10kbp_up_10kbp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather.sha1sum.txt
+wget https://resources.aertslab.org/cistarget/databases/homo_sapiens/hg38/refseq_r80/mc_v10_clust/gene_based/hg38_500bp_up_100bp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather.sha1sum.txt
+
+# tbl 檔
+wget https://resources.aertslab.org/cistarget/motif2tf/motifs-v10nr_clust-nr.hgnc-m0.001-o0.0.tbl
+```
+
 module3 也需要事先準備：它會啟動 NVIDIA 的 DiffDock NIM 容器，需要一組 NGC API
 key 才能 `docker login`/拉取 image。在跑 module3 之前，先到
 https://org.ngc.nvidia.com/account/api-key 申請一組 key，再把它貼到
