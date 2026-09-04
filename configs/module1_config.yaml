@@ -10,11 +10,19 @@
 # Load_QC_input_files (+ Load_QC_input_type) is overwritten the same way, but only when -i
 # is passed; if -i is omitted (e.g. module1 run standalone, or as the first module in
 # run_pipeline.py's --module selection, with no module0 output to hand it), these two are
-# read from here instead and used as-is -- unstaged, so the path has to already be visible
-# inside the container: under /work (this repo) or /data (mounted from ./data or
-# $SCDOCK_DATA -- see docker-compose.gpu.yaml). In that case Load_QC_input_type must also
-# be "h5ad": run_module1.py's raw-counts recovery step only knows how to re-read the
-# original input as .h5ad.
+# read from here instead. Load_QC_input_type can be any format scDock2_gpu.py itself
+# reads -- "h5ad", "10x", "multi10x", "h5" or "txt". For the non-h5ad formats,
+# run_module1.py's raw-counts recovery step reads back adata_raw_counts_full.h5ad, which
+# scDock2_gpu.py writes into output_dir for exactly this case, instead of re-reading the
+# original 10x/h5/txt files itself.
+# Load_QC_input_files itself can be written the ordinary, host-relative way -- e.g.
+# "./data/raw" below resolves against this repo's own root, the same as -i/-o on the
+# command line -- run_module1.py translates it to the container path scDock2_gpu.py
+# actually needs before staging the config in. It must still end up under this repo (->
+# /work inside the container) or under $SCDOCK_DATA / ./data (-> /data), the only two
+# directories docker-compose.gpu.yaml mounts in; anything else is refused up front with a
+# clear error rather than failing inside the container. A path already written the
+# container way ("/work/..." or "/data/...") is passed through unchanged.
 #
 # The values below are the mouse/kidney defaults this pipeline was developed against
 # (GSE218563) -- inherited as-is from upstream. For a different dataset, at minimum change
@@ -27,7 +35,8 @@ Output_save_h5ad: true     # [boolean] Write adata_annotated_sctype.h5ad, the an
 Output_png_dpi: 300        # [integer] Raster resolution for every figure, both the PNG written beside each PDF and scanpy's own PNGs. Default 300.
 
 # ── Input / QC ──────────────────────────────────────────────────────────────
-Load_QC_input_files: "./data/raw"               # [string] Overwritten by run_module1.py from -i when -i is passed (forced to Load_QC_input_type: "h5ad"). Otherwise read from here as-is -- must be a /work or /data path, see the header comment above.
+Load_QC_input_files: "./data/raw"               # [string] Overwritten by run_module1.py from -i when -i is passed (forced to Load_QC_input_type: "h5ad"). Otherwise read from here, translated to the container path -- host-relative ("./data/raw"), repo-absolute or container-absolute all work, see the header comment above.
+                                                 # (h5/txt: this must be the directory holding the .h5/.txt files, one per sample -- not a file path.)
 Load_QC_input_type: "multi10x"                  # [string] Input format. "10x" (one sample), "multi10x" (one subdirectory per sample), "h5ad", "h5" or "txt". Default "multi10x".
 Load_QC_species: "mouse"                        # [string] "mouse" or "human". Sets the mitochondrial gene prefix. Default "mouse".
 Load_QC_min_features: 200                       # [integer] Minimum detected genes per cell. Default 200.

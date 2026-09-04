@@ -35,6 +35,13 @@ def parse_args():
     )
 
     parser.add_argument(
+        "--output",
+        type=Path,
+        required=True,
+        help="Uni-Dock output folder for one protein (e.g. unidock_results/<gene>)",
+    )
+
+    parser.add_argument(
         "--paired-batch-size",
         type=int,
         default=5,
@@ -376,6 +383,12 @@ def main():
         .resolve()
     )
 
+    unidock_dir = (
+        args.output
+        .expanduser()
+        .resolve()
+    )
+
     # --------------------------------------------------------
     # Input paths
     # --------------------------------------------------------
@@ -393,11 +406,6 @@ def main():
     # --------------------------------------------------------
     # Uni-Dock output structure
     # --------------------------------------------------------
-
-    unidock_dir = (
-        diffdock_output
-        / "unidock"
-    )
 
     receptor_dir = (
         unidock_dir

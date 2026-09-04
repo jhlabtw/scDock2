@@ -12,8 +12,10 @@ deliberately never imported into this process:
   3. `RegVelo_analysis.py`     — train a REGVELOVI model (GPU) and produce
      GRN-informed RNA velocity + latent time.
   4. `KeyTFidentification.py`  — rank the prior GRN's TFs by out_degree /
-     degree / average expression -> `key_TF_table.csv`, the candidate
-     target-gene list `run_module3.py` reads directly.
+     degree / average expression -> `key_TF_table.csv`, module2's own
+     candidate target-gene ranking (module3's actual gene list instead comes
+     from module1's LIANA output, `docking_protein_list.txt` -- see
+     run_module3.py and run_pipeline.py).
 
 Output of each step is wired into the next step's input automatically, and
 the wall-clock time of every step (plus the total) is reported at the end.
@@ -303,7 +305,7 @@ def main():
         f.write(f"Total: {total_elapsed:.2f}s ({format_duration(total_elapsed)})\n")
     print(f"\nTiming report saved to {report_path}")
 
-    print(f"\nmodule2 done. Candidate TF table for run_module3.py's -i: {result['key_tf_table']}")
+    print(f"\nmodule2 done. Candidate TF table: {result['key_tf_table']}")
 
 
 if __name__ == "__main__":

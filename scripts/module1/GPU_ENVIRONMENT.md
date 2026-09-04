@@ -8,10 +8,61 @@ container.
 
 `scripts/module1/run_module1.py` drives this itself — it starts the container, runs
 `scripts/module1/scDock2_gpu.py` inside it, and copies the result back to
-whatever `-o` path you gave it. You should not normally need the commands below; they're
-for running the GPU pipeline directly (e.g. to debug the environment itself, or to hand it
-a config `run_module1.py` doesn't have a flag for, like `DR_Cluster_representation_method:
-"scvi"`).
+whatever `-o` path you gave it. This is the normal way to run module1; the manual
+commands further down are for running the GPU pipeline directly instead (e.g. to debug the
+environment itself, or to hand it a config `run_module1.py` doesn't have a flag for, like
+`DR_Cluster_representation_method: "scvi"`).
+
+## Running module1 the normal way
+
+You never `docker exec` by hand for this — `run_module1.py` does it for you. Run it from
+the host, from anywhere, with `-o`/`--output-hvg`/`--config` as ordinary host paths:
+
+```bash
+python scripts/module1/run_module1.py \
+  -o outputs/module1_processed.h5ad \
+  --output-hvg outputs/module1_processed_hvg.h5ad \
+  --config /path/to/your_config.yaml
+```
+
+Add `-i module0_raw.h5ad` when chaining after module0 (the usual case — see
+`run_module1.py`'s own docstring). Without `-i` (module1 run standalone, e.g. straight off
+raw 10x data, or as the first module in `run_pipeline.py --module`), the config's own
+`Load_QC_input_files`/`Load_QC_input_type` are used instead:
+
+```yaml
+Load_QC_input_files: "./<dataset>/raw10x"   # host-relative, absolute, or already /work.../data... -- see below
+Load_QC_input_type: "10x"                   # "10x" for one sample dir, "multi10x" for a dir of per-sample subdirs, or "h5"/"txt"/"h5ad"
+```
+
+`Load_QC_input_files` can be written the ordinary, host-relative or host-absolute way (not
+just the container's `/work/...`/`/data/...` form) — `run_module1.py` translates it,
+provided it resolves under this repo (→ `/work`) or under `$SCDOCK_DATA`/`./data`
+(→ `/data`), the only two directories `docker-compose.gpu.yaml` mounts in. A path outside
+both is refused up front with a clear error rather than failing inside the container.
+For a non-`h5ad` input type, `scDock2_gpu.py` also writes a full-gene, pre-HVG raw-counts
+snapshot (`adata_raw_counts_full.h5ad`) into `output_dir`, which `run_module1.py` reads
+back to build `-o`'s raw-counts output — there's no single host-readable "original" file
+for 10x/multi10x/h5/txt the way there is for h5ad, so this is how that recovery step
+still works for them.
+
+If your data lives outside this repo, point `$SCDOCK_DATA` at wherever it actually is
+*before* the container is (re)started:
+
+```bash
+export SCDOCK_DATA=/path/to/your/data   # e.g. the directory holding <dataset>/raw10x
+```
+
+`$SCDOCK_DATA` is only read when the container's volumes are set up — changing it does
+**not** remount an already-running container. If one is already up under a different (or no)
+`$SCDOCK_DATA`, bring it down first so `run_module1.py`'s own `up -d --wait` recreates it
+with the new mount:
+
+```bash
+docker compose -f docker-compose.gpu.yaml down
+```
+
+## Running the GPU pipeline directly (debugging / flags `run_module1.py` has none for)
 
 ```bash
 export SCDOCK_DATA=/path/to/your/data

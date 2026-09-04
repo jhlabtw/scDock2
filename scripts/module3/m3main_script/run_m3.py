@@ -3,6 +3,7 @@
 import argparse
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -49,12 +50,32 @@ def parse_args():
 # Helper
 # ============================================================
 
+def format_duration(seconds):
+
+    m, s = divmod(seconds, 60)
+    h, m = divmod(m, 60)
+
+    if h:
+        return f"{int(h)}h {int(m)}m {s:.1f}s"
+
+    if m:
+        return f"{int(m)}m {s:.1f}s"
+
+    return f"{s:.1f}s"
+
+
 def run_step(command, error_message):
+
+    start = time.perf_counter()
 
     result = subprocess.run(command)
 
+    elapsed = time.perf_counter() - start
+
     if result.returncode != 0:
         sys.exit(error_message)
+
+    return elapsed
 
 
 # ============================================================
@@ -70,6 +91,11 @@ def main():
 
     protein_dir = project / "protein"
     diffdock_output = project / "diffdock_results"
+    unidock_output = project / "unidock_results"
+
+    pipeline_start = time.perf_counter()
+    timings = {}
+    gene_timings = {}
 
 
     # ========================================================
@@ -125,7 +151,7 @@ def main():
     print("Step 1: Receptor download")
     print("=" * 60)
 
-    run_step(
+    timings["receptor_download"] = run_step(
         [
             sys.executable,
             str(RECEPTOR_DOWNLOADER),
@@ -134,7 +160,7 @@ def main():
         "ERROR: Receptor download failed",
     )
 
-    print("Step 1 completed")
+    print(f"Step 1 completed in {format_duration(timings['receptor_download'])}")
 
 
     # ========================================================
@@ -160,6 +186,7 @@ def main():
     for gene_dir in gene_dirs:
 
         gene = gene_dir.name
+        gene_start = time.perf_counter()
 
         print()
         print("=" * 60)
@@ -190,6 +217,11 @@ def main():
             / gene
         )
 
+        gene_unidock_output = (
+            unidock_output
+            / gene
+        )
+
 
         # ====================================================
         # Step 2 - DiffDock
@@ -199,7 +231,7 @@ def main():
             f"[{gene}] Step 2: DiffDock"
         )
 
-        run_step(
+        diffdock_elapsed = run_step(
             [
                 sys.executable,
                 str(DIFFDOCK_RUNNER),
@@ -218,7 +250,7 @@ def main():
         )
 
         print(
-            f"[{gene}] Step 2 completed"
+            f"[{gene}] Step 2 completed in {format_duration(diffdock_elapsed)}"
         )
 
 
@@ -230,7 +262,7 @@ def main():
             f"[{gene}] Step 3: Extract top 20% poses"
         )
 
-        run_step(
+        extract_pose_elapsed = run_step(
             [
                 sys.executable,
                 str(EXTRACT_POSE),
@@ -241,7 +273,7 @@ def main():
         )
 
         print(
-            f"[{gene}] Step 3 completed"
+            f"[{gene}] Step 3 completed in {format_duration(extract_pose_elapsed)}"
         )
 
 
@@ -253,7 +285,7 @@ def main():
             f"[{gene}] Step 4: Uni-Dock local refinement"
         )
 
-        run_step(
+        unidock_elapsed = run_step(
             [
                 sys.executable,
                 str(UNIDOCK_RUNNER),
@@ -263,13 +295,16 @@ def main():
 
                 "--diffdock-output",
                 str(gene_output),
+
+                "--output",
+                str(gene_unidock_output),
             ],
 
             f"ERROR: Uni-Dock failed at {gene}",
         )
 
         print(
-            f"[{gene}] Step 4 completed"
+            f"[{gene}] Step 4 completed in {format_duration(unidock_elapsed)}"
         )
 
 
@@ -277,8 +312,17 @@ def main():
         # Protein complete
         # ====================================================
 
+        gene_elapsed = time.perf_counter() - gene_start
+
+        gene_timings[gene] = {
+            "diffdock": diffdock_elapsed,
+            "extract_pose": extract_pose_elapsed,
+            "unidock": unidock_elapsed,
+            "total": gene_elapsed,
+        }
+
         print(
-            f"[{gene}] Completed"
+            f"[{gene}] Completed in {format_duration(gene_elapsed)}"
         )
 
 
@@ -286,10 +330,46 @@ def main():
     # Module complete
     # ========================================================
 
+    timings["total"] = time.perf_counter() - pipeline_start
+
+    print()
+    print("=" * 60)
+    print("Module 3 timing summary")
+    print("=" * 60)
+    print(f"Receptor download : {format_duration(timings['receptor_download'])}")
+
+    for gene, steps in gene_timings.items():
+        print(f"[{gene}]")
+        print(f"  DiffDock      : {format_duration(steps['diffdock'])}")
+        print(f"  Extract pose  : {format_duration(steps['extract_pose'])}")
+        print(f"  Uni-Dock      : {format_duration(steps['unidock'])}")
+        print(f"  Gene total    : {format_duration(steps['total'])}")
+
+    print(f"Total             : {format_duration(timings['total'])}")
+
+    report_path = project / "module3_timing.txt"
+
+    with open(report_path, "w") as f:
+        f.write(f"Receptor download: {timings['receptor_download']:.2f}s "
+                 f"({format_duration(timings['receptor_download'])})\n")
+
+        for gene, steps in gene_timings.items():
+            f.write(f"[{gene}] DiffDock: {steps['diffdock']:.2f}s "
+                     f"({format_duration(steps['diffdock'])})\n")
+            f.write(f"[{gene}] Extract pose: {steps['extract_pose']:.2f}s "
+                     f"({format_duration(steps['extract_pose'])})\n")
+            f.write(f"[{gene}] Uni-Dock: {steps['unidock']:.2f}s "
+                     f"({format_duration(steps['unidock'])})\n")
+            f.write(f"[{gene}] Total: {steps['total']:.2f}s "
+                     f"({format_duration(steps['total'])})\n")
+
+        f.write(f"Total: {timings['total']:.2f}s ({format_duration(timings['total'])})\n")
+
     print()
     print("=" * 60)
     print("Module 3 completed")
     print("=" * 60)
+    print(f"Timing report saved to {report_path}")
 
 
 if __name__ == "__main__":

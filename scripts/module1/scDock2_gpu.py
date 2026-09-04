@@ -27,7 +27,7 @@ from functions import (
     add_centroid_labels, restore_axes, plot_umap, plot_qc_violins,
     _liana_one, _sig, _circle_counts, _heatmap_celltype, _circle,
     _diff_table, _comparison_bubble, _single_bubble, _reproducibility,
-    select_top_comparison, select_top_single, write_docking_inputs,
+    select_top_comparison, select_top_single, write_docking_inputs, _to_host,
 )
 
 
@@ -692,6 +692,20 @@ else:
     print("[2/6] Normalizing...")
 
 adata.layers["counts"] = adata.X.copy()
+if SAVE_H5AD and INPUT_TYPE != "h5ad":
+    # run_module1.py's raw-counts recovery step needs a full-gene (pre-HVG), raw-counts
+    # AnnData to slice down to the final QC-surviving shape. For an h5ad input it just
+    # re-reads the original file for that. 10x/multi10x/h5/txt have no such single,
+    # host-readable "original" (multi10x/10x is a directory of per-sample subdirectories;
+    # h5/txt is one file per sample) -- so it's written here instead, once, before
+    # normalize_total/log1p/HVG-subset below make it unrecoverable from `adata` itself
+    # (`adata.raw`, taken after those, has no `.layers` and holds log-normalized values,
+    # not counts -- see run_module1.py's comments on this).
+    _raw_full = ad.AnnData(X=adata.layers["counts"], obs=adata.obs.copy(), var=adata.var.copy())
+    _to_host(_raw_full)
+    _raw_full.write_h5ad(f"{OUT_DIR}/adata_raw_counts_full.h5ad")
+    print(f"    [Load_QC] full-gene raw counts (pre-HVG) -> {OUT_DIR}/adata_raw_counts_full.h5ad")
+    del _raw_full
 if NORM_METHOD == "RC":
     _pp.normalize_total(adata, target_sum=SCALE_FACTOR)
 else:

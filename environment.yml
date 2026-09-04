@@ -3,6 +3,12 @@
 # anymore; `conda env create -f environment.yml` is the only supported way to run
 # module0/1/2/3. (module1's GPU backend is separate: see docker-compose.gpu.yaml.)
 #
+# Includes module3's docking deps (rdkit, unidock, requests — merged in from the
+# former scripts/module3/m3main_script/env.yml, which was a separate `scdock2-m3`
+# env). module3 itself still talks to DiffDock over HTTP via a separate Docker NIM
+# container (see scripts/module3/m3main_script/README), so no GPU/torch deps were
+# added here for it.
+#
 # Every version below is pinned to what was actually installed and verified working
 # in the local `sc_veloscenic_env` / `regvelo_pure_env` conda envs, not "whatever
 # conda/pip resolves today" — a clean-room install previously landed on anndata
@@ -23,8 +29,8 @@ channels:
   - defaults
 dependencies:
   - python=3.10.16 # RegVelo 與 scVelo 通常在 Python 3.9 或 3.10 下運行最穩定
-  - pip
-  - ipykernel # 讓 Jupyter 能夠識別此環境的核心
+  - pip=26.2.1
+  - ipykernel=7.3.0 # 讓 Jupyter 能夠識別此環境的核心
   - numpy=1.26.4
   - scipy=1.15.2
   - pandas=2.2.3
@@ -35,6 +41,9 @@ dependencies:
   - anndata=0.11.4
   - pyarrow=20.0.0
   - pyyaml=6.0.3 # scripts/moduleN/run_moduleN.py 用這個讀 configs/*.yaml
+  - requests=2.34.2 # module3: diffdock_nim_runner.py 呼叫本地 DiffDock NIM 的 REST API
+  - rdkit=2026.03.1 # module3: 讀寫/處理 SDF ligand
+  - unidock=1.2.0 # module3: unidock_runner.py 的 local refinement docking 引擎
   - pip:
       - scvelo==0.3.4 # 速率分析基礎套件
       - regvelo==0.4.2 # 目標套件
@@ -47,3 +56,4 @@ dependencies:
       - scvi-tools==1.2.0 # module2: RegVelo_analysis.py
       - cellrank==2.0.7 # module2: RegVelo_analysis.py
       - mygene==3.2.2 # module2: GRNinference.py (Ensembl ID -> gene symbol)
+      - git+https://github.com/dptech-corp/Uni-Dock.git@1.2.0#subdirectory=unidock_tools # module3: unidock_runner.py, matches conda unidock=1.2.0

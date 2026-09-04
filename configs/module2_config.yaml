@@ -21,7 +21,7 @@ feathers_path: # cisTarget ranking databases
   - /path/to/db2.feather
 motif_path: /path/to/motifs.tbl # motif annotation
 species: human # human | mouse
-processing: true # run full QC/normalize/cluster in processDataAddGRN.py
+processing: true # run full QC/normalize/cluster in processDataAddGRN.py, if module 1 already do cluster, here won't do cluster again.
 include_ambiguous: true # fold the 'ambiguous' layer into 'spliced' (mature+ambiguous) in
 # processDataAddGRN.py's ensure_spliced_unspliced(); false keeps 'spliced' as mature-only
 # and leaves 'ambiguous' as its own untouched layer

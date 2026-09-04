@@ -1,14 +1,21 @@
-# module3 config — `run_module3.py --config configs/module3_config.yaml
-#                        -i key_TF_table.csv -l LIGAND_LIBRARY -o ranked_candidates.csv`
-# Optional: `top_k` defaults to 10 and `engine` to {} if this isn't passed.
+# module3 config — `run_module3.py --config configs/module3_config.yaml`
+#
+# run_module3.py: docker login to nvcr.io -> start the DiffDock NIM container (if not
+# already running) -> wait for it to be ready -> run
+# scripts/module3/m3main_script/run_m3.py --project PROJECT_FOLDER --drug-folder DRUG_FOLDER
+# See scripts/module3/m3main_script/prepare.txt for the manual equivalent.
 
-# input: /path/to/key_TF_table.csv  # optional — only read when -i/--input is omitted
-# from the CLI (e.g. module3 run standalone, or as the first module in run_pipeline.py's
-# --module selection, with no module2 output to hand it). Ignored when -i is passed.
+# NGC_API_KEY: your personal NVIDIA NGC API key, from
+# https://org.ngc.nvidia.com/account/api-key -- needed to pull/run the DiffDock NIM
+# container. Optional here: if left blank, run_module3.py falls back to the
+# NGC_API_KEY environment variable instead (`export NGC_API_KEY=...`), which avoids
+# keeping the key in a plaintext file at all.
+NGC_API_KEY: "<Your API Key>"
 
-engine:
-  name: placeholder-docking-engine
-  exhaustiveness: 8
-  gpu_device: 0
-  batch_size: 64
-top_k: 10
+# PROJECT_FOLDER: project directory containing protein_list.txt (one gene symbol per
+# line, e.g. module2's candidate targets) -- receptor_download.py populates
+# <PROJECT_FOLDER>/protein/ from it, and diffdock_results/ is written alongside.
+PROJECT_FOLDER: "/home/ubuntu/NVIDIA_scDock2/experiment/20260903_module3_test"
+
+# DRUG_FOLDER: directory of ligand .sdf files, one molecule per file (e.g. data/Drug).
+DRUG_FOLDER: "/home/ubuntu/NVIDIA_scDock2/data/scdock1_drug"

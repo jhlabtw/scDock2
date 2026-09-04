@@ -22,7 +22,8 @@ that predecessor's output (there may be no such output in this run at all)
 --config, exactly as when running it standalone:
     module1: Load_QC_input_files (+ Load_QC_input_type) in --module1_config
     module2: `adata` (+ optionally `adata_hvg`) in --module2_config
-    module3: `input` in --module3_config
+    module3: PROJECT_FOLDER in --module3_config (module3's real predecessor for this
+             wiring is module1, not module2 -- see the Output layout note below)
 See each configs/moduleN_config.yaml for the exact key.
 
 Output layout under --output_dir (only the files for the modules actually
@@ -32,27 +33,33 @@ run appear):
                                       KeyTFidentification.py's input)
     module1_processed_hvg.h5ad      (log1p/HVG/PCA -- processDataAddGRN.py's input;
                                       see run_module1.py)
+    module1_processed_gpu_extras/   (markers, LIANA tables, docking_protein_list.csv/.txt, ...)
     module2/04_key_tf_identification/key_TF_table.csv   (+ module2's other subfolders)
-    ranked_candidates.csv
+    module3/                        (module3's project folder -- see below)
+      protein_list.txt              (moved here from module1_processed_gpu_extras/
+                                      docking_protein_list.txt, only when module1 is
+                                      also selected in this run)
+      protein/, diffdock_results/   (written by run_module3.py itself)
     pipeline_timing.txt
+
+module3 needs a DiffDock NIM container (docker login + docker run, handled by
+run_module3.py itself -- see its own docstring) and a project folder containing
+protein_list.txt. When module1 is also selected in this same run, that folder is
+built for you at --output_dir/module3, by moving module1's
+docking_protein_list.txt (LIANA output, under module1_processed_gpu_extras/) there
+and renaming it protein_list.txt. NGC_API_KEY and DRUG_FOLDER always come from
+--module3_config, never from run_pipeline.py's own flags.
 
 Example (everything):
     python run_pipeline.py \\
         --module0_config configs/module0_config.yaml \\
         --module1_config configs/module1_config.yaml \\
         --module2_config configs/module2_config.yaml \\
-        --ligand_library ligands/library.sdf \\
         --module3_config configs/module3_config.yaml \\
         --output_dir outputs/run1
 
-module3's `map_genes_to_structures`/`load_ligand_library`/`dock_one` are still
-`NotImplementedError` placeholders (no real docking engine wired up yet), so
-running this end-to-end today means either passing a --ligand_library anyway
-(the run will fail at module3, by design -- there is nothing to skip past
-that isn't also a sign the engine got implemented) or leaving 3 out of
---module, which drops module3 from the chain entirely and stops after
-module2's key_TF_table.csv -- --ligand_library/--module3_config are then not
-needed and ranked_candidates.csv is not written:
+Example (stop after module2's key_TF_table.csv -- --module3_config is then not
+needed and module3's project folder is not built):
     python run_pipeline.py \\
         --module0_config configs/module0_config.yaml \\
         --module1_config configs/module1_config.yaml \\
@@ -60,22 +67,20 @@ needed and ranked_candidates.csv is not written:
         --module 0,1,2 \\
         --output_dir outputs/run1
 
-Example (resume from module2 on a previous run's module1 output, config-supplied):
+Example (module3 standalone -- PROJECT_FOLDER must already be set in
+--module3_config, since there's no module1 run in this invocation to build it
+from):
     python run_pipeline.py \\
-        --module 2,3 \\
-        --module2_config configs/module2_config.yaml \\
+        --module 3 \\
         --module3_config configs/module3_config.yaml \\
-        --ligand_library ligands/library.sdf \\
         --output_dir outputs/run1
-(configs/module2_config.yaml's `adata` must point at outputs/run1/module1_processed.h5ad
-(+ `adata_hvg` at outputs/run1/module1_processed_hvg.h5ad, optional) or wherever the
-earlier run's output actually landed.)
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -134,14 +139,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--module2_config", help="Path to module2's config YAML. Required iff module2 is selected.")
     # module3
     parser.add_argument(
-        "--ligand_library",
-        help="Path to the ligand library file (module3). Required iff module3 is selected.",
-    )
-    parser.add_argument(
         "--module3_config",
-        help="Path to module3's config YAML (optional when module2 also runs in this "
-        "invocation -- `top_k` defaults to 10 if omitted. Required when module3 is the "
-        "first selected module, to supply `input`, module2's key_TF_table.csv).",
+        help="Path to module3's config YAML (NGC_API_KEY, PROJECT_FOLDER, DRUG_FOLDER; "
+        "see configs/module3_config.yaml). Required iff module3 is selected -- it always "
+        "supplies NGC_API_KEY/DRUG_FOLDER, and PROJECT_FOLDER too unless module1 also "
+        "runs in this same invocation (in which case it's built for you, see this "
+        "script's module docstring).",
     )
     parser.add_argument("--output_dir", required=True, help="Base directory for all outputs (see module docstring).")
     parser.add_argument("--python", default=sys.executable, help="Python executable to use for each step.")
@@ -164,13 +167,11 @@ def parse_args() -> argparse.Namespace:
         )
     if 2 in modules and not args.module2_config:
         parser.error("--module2_config is required when module2 is selected (--module includes 2).")
-    if 3 in modules and not args.ligand_library:
-        parser.error("--ligand_library is required when module3 is selected (--module includes 3).")
-    if 3 in modules and 2 not in modules and not args.module3_config:
+    if 3 in modules and not args.module3_config:
         parser.error(
-            "--module3_config is required when module3 is the first selected module -- its "
-            "`input` key has to supply module2's key_TF_table.csv, there's no module2 "
-            "output to wire in this run (see configs/module3_config.yaml)."
+            "--module3_config is required when module3 is selected (--module includes 3) -- "
+            "it always supplies NGC_API_KEY and DRUG_FOLDER, and PROJECT_FOLDER too unless "
+            "module1 is also selected in this same run (see configs/module3_config.yaml)."
         )
     return args
 
@@ -213,7 +214,12 @@ def main() -> None:
     module1_out_hvg = os.path.join(output_dir, "module1_processed_hvg.h5ad")
     module2_dir = os.path.join(output_dir, "module2")
     key_tf_table = os.path.join(module2_dir, KEY_TF_TABLE_RELPATH)
-    ranked_out = os.path.join(output_dir, "ranked_candidates.csv") if 3 in modules else None
+    # module3's project folder, built from module1's docking_protein_list.txt when module1
+    # also runs in this invocation -- see run_step's module3 block and the module docstring.
+    module3_dir = os.path.join(output_dir, "module3")
+    module1_extras_dir = os.path.join(
+        output_dir, os.path.splitext(os.path.basename(module1_out))[0] + "_gpu_extras"
+    )
 
     timings = {}
     pipeline_start = time.perf_counter()
@@ -256,13 +262,22 @@ def main() -> None:
 
         if 3 in modules:
             step_i += 1
-            module3_cmd = [args.python, RUN_MODULE3, "-l", args.ligand_library, "-o", ranked_out, *verbose_flag]
-            if 2 in modules:
-                module3_cmd += ["-i", key_tf_table]
-            # else: module3 is the first selected module -- no -i, its own
-            # --module3_config supplies `input` instead (see configs/module3_config.yaml).
-            if args.module3_config:
-                module3_cmd += ["--config", args.module3_config]
+            module3_cmd = [args.python, RUN_MODULE3, "--config", args.module3_config, *verbose_flag]
+            if 1 in modules:
+                # module1 ran in this same invocation -- build module3's project folder
+                # from its docking_protein_list.txt (LIANA output) instead of requiring
+                # one to already exist.
+                os.makedirs(module3_dir, exist_ok=True)
+                docking_list_src = os.path.join(module1_extras_dir, "docking_protein_list.txt")
+                if not os.path.isfile(docking_list_src):
+                    raise RuntimeError(
+                        f"module3: {docking_list_src} not found -- check Run_LIANA_run_liana "
+                        f"in --module1_config; module3 needs module1's docking_protein_list.txt."
+                    )
+                shutil.move(docking_list_src, os.path.join(module3_dir, "protein_list.txt"))
+                module3_cmd += ["--project", module3_dir]
+            # else: module3 is the first selected module -- no --project override, its own
+            # --module3_config supplies PROJECT_FOLDER instead (see configs/module3_config.yaml).
             timings["module3"] = run_step(f"{step_i}/{n_steps} module3", module3_cmd)
     except RuntimeError as e:
         print(f"\n{e}")
@@ -281,8 +296,14 @@ def main() -> None:
             f.write(f"{step_name}: {elapsed:.2f}s ({format_duration(elapsed)})\n")
         f.write(f"Total: {total_elapsed:.2f}s ({format_duration(total_elapsed)})\n")
 
-    if ranked_out:
-        print(f"\nDone. Final ranked candidates: {ranked_out}")
+    if 3 in modules:
+        if 1 in modules:
+            print(f"\nDone. Final docking results under: {os.path.join(module3_dir, 'diffdock_results')}")
+        else:
+            print(
+                "\nDone. Final docking results under PROJECT_FOLDER/diffdock_results "
+                "(PROJECT_FOLDER from --module3_config)."
+            )
     elif 2 in modules:
         print(f"\nDone (module3 not run). Final candidate list: {key_tf_table}")
     elif 1 in modules:

@@ -15,6 +15,9 @@ Output:
 The runner:
     - checks NIM readiness before starting
     - combines individual SDF files in memory
+    - keeps only the first record in a .sdf that holds more than one (e.g. multiple
+      conformers stacked in one PubChem 3D export), logging a warning to run.log
+      when it does
     - submits batches sequentially
     - skips valid existing batch JSON files by default
     - saves each response atomically
@@ -85,7 +88,10 @@ def normalize_sdf_record(text: str, source: Path) -> str:
     Normalize one ligand file into one SDF record.
 
     A single input file is expected to contain one molecule. If it already ends
-    with '$$$$', the delimiter is retained. Otherwise, one is appended.
+    with '$$$$', the delimiter is retained. Otherwise, one is appended. A file
+    holding more than one record (e.g. multiple conformers stacked in one
+    PubChem 3D SDF export) is trimmed down to just the first record, rather than
+    failing the whole batch -- see the warning logged when this happens.
     """
     normalized = text.replace("\r\n", "\n").replace("\r", "\n").strip()
 
@@ -95,10 +101,14 @@ def normalize_sdf_record(text: str, source: Path) -> str:
     if not looks_like_sdf(normalized):
         raise ValueError(f"File does not look like SDF: {source}")
 
-    if normalized.count("$$$$") > 1:
-        raise ValueError(
-            f"Expected one molecule per SDF file, but multiple records were found: {source}"
+    record_count = normalized.count("$$$$")
+    if record_count > 1:
+        logging.warning(
+            "%s has %d SDF records (expected 1) -- using only the first, the "
+            "rest are discarded.",
+            source, record_count,
         )
+        normalized = normalized.split("$$$$", 1)[0].rstrip()
 
     if normalized.endswith("$$$$"):
         return normalized + "\n"
