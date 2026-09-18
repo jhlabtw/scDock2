@@ -7,10 +7,11 @@
 
 # NGC_API_KEY: your personal NVIDIA NGC API key, from
 # https://org.ngc.nvidia.com/account/api-key -- needed to pull/run the DiffDock NIM
-# container. Optional here: if left blank, run_module3.py falls back to the
+# container. Optional here: if left blank (as below), run_module3.py falls back to the
 # NGC_API_KEY environment variable instead (`export NGC_API_KEY=...`), which avoids
-# keeping the key in a plaintext file at all.
-NGC_API_KEY: "<Your API Key>"
+# keeping the key in a plaintext file at all. If you do want it here instead, replace
+# the empty string below with your actual key (e.g. NGC_API_KEY: "<Your API Key>").
+NGC_API_KEY: ""
 
 # PROJECT_FOLDER: project directory containing protein_list.txt (one gene symbol per
 # line, e.g. module2's candidate targets) -- receptor_download.py populates

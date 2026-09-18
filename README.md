@@ -120,10 +120,18 @@ wget https://resources.aertslab.org/cistarget/motif2tf/motifs-v10nr_clust-nr.hgn
 
 module3 也需要事先準備：它會啟動 NVIDIA 的 DiffDock NIM 容器，需要一組 NGC API
 key 才能 `docker login`/拉取 image。在跑 module3 之前，先到
-https://org.ngc.nvidia.com/account/api-key 申請一組 key，再把它貼到
-[configs/module3_config.yaml](configs/module3_config.yaml) 的 `NGC_API_KEY`
-欄位裡（或者不寫進檔案，改成 `export NGC_API_KEY=<your key>` 讓
-`run_module3.py` 從環境變數讀）。
+https://org.ngc.nvidia.com/account/api-key 申請一組 key，然後二選一填法：
+
+- **環境變數（推薦，key 不落地在檔案裡）：** 執行前 `export NGC_API_KEY=<your key>`，
+  [configs/module3_config.yaml](configs/module3_config.yaml) 的 `NGC_API_KEY`
+  維持預設的空字串 `""` 不用動，`run_module3.py` 會自動改讀環境變數。
+- **寫進 config 檔：** 把 `NGC_API_KEY: ""` 改成
+  `NGC_API_KEY: "<your key>"`。這樣 key 會以明文存在檔案裡——若這份 repo 有
+  版控或會分享出去，記得別把改完的檔案 commit/上傳出去。
+
+`NGC_API_KEY` 只有在 config 裡**真的填了值**時才會蓋掉環境變數；留空字串
+`""`（預設值）或還是註解裡展示用的 `<Your API Key>` 佔位字串，都會被當成沒填，
+一律 fallback 去讀環境變數。
 
 ```bash
 conda env create -f environment.yml

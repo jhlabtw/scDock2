@@ -57,6 +57,10 @@ RUN_M3 = SCRIPT_DIR / "m3main_script" / "run_m3.py"
 # NGC_API_KEY/PROJECT_FOLDER/DRUG_FOLDER are meant to vary run-to-run (see --config).
 DOCKER_IMAGE = "nvcr.io/nim/mit/diffdock:2.3.0"
 CONTAINER_NAME = "diffdock-nim"
+# The placeholder configs/module3_config.yaml shows as an example for NGC_API_KEY --
+# treated the same as unset, so a leftover/copy-pasted placeholder doesn't silently
+# shadow the NGC_API_KEY environment variable fallback (see main()).
+NGC_API_KEY_PLACEHOLDER = "<Your API Key>"
 HOST_PORT = 8000  # must stay 8000: diffdock_nim_runner.py (called by run_m3.py) hits http://localhost:8000 and has no override wired through run_m3.py.
 GPU_DEVICE = "0"
 SHM_SIZE = "2G"
@@ -238,7 +242,15 @@ def main() -> None:
     with open(args.config) as f:
         config: dict = yaml.safe_load(f) or {}
 
-    ngc_api_key = config.get("NGC_API_KEY") or os.environ.get("NGC_API_KEY")
+    config_ngc_api_key = config.get("NGC_API_KEY")
+    if config_ngc_api_key == NGC_API_KEY_PLACEHOLDER:
+        logger.warning(
+            "NGC_API_KEY in --config is still the placeholder %r -- treating it as "
+            "unset and falling back to the NGC_API_KEY environment variable instead.",
+            NGC_API_KEY_PLACEHOLDER,
+        )
+        config_ngc_api_key = None
+    ngc_api_key = config_ngc_api_key or os.environ.get("NGC_API_KEY")
     if not ngc_api_key:
         logger.error(
             "No NGC API key: set NGC_API_KEY in --config, or export it as an "
