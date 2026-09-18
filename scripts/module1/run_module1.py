@@ -288,7 +288,13 @@ def run_gpu_backend(
                     "--module selection, with no module0 output to hand it."
                 )
             cfg["Load_QC_input_files"] = _resolve_config_input_path(str(cfg["Load_QC_input_files"]))
-            config_input_type = cfg.get("Load_QC_input_type", "multi10x")
+            if "Load_QC_input_type" not in cfg:
+                raise RuntimeError(
+                    "module1's config-supplied Load_QC_input_files is set, but "
+                    "Load_QC_input_type is missing -- set it explicitly to one of "
+                    "'h5ad', '10x', 'multi10x', 'h5' or 'txt' (see configs/module1_config.yaml)."
+                )
+            config_input_type = cfg["Load_QC_input_type"]
             if config_input_type not in ("h5ad", "10x", "multi10x", "h5", "txt"):
                 raise RuntimeError(
                     "module1's config-supplied Load_QC_input_type must be one of 'h5ad', "
