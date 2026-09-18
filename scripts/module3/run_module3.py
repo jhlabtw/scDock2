@@ -19,6 +19,9 @@ set that container up by hand:
      restart, if it's already up -- avoids paying model-load time on every run)
   3. waits for the container's /v1/health/ready to report ready
   4. runs `m3main_script/run_m3.py --project PROJECT_FOLDER --drug-folder DRUG_FOLDER`
+  5. stops the DiffDock NIM container, releasing its GPU VRAM -- unless
+     --keep-container is passed (e.g. you're about to run module3 again soon and want
+     to skip paying its model-load time twice). This runs even if run_m3.py fails.
 
 PROJECT_FOLDER/DRUG_FOLDER come from --config by default; --project/--drug-folder
 override them on the command line. See m3main_script/run_m3.py --help (or
@@ -138,6 +141,20 @@ def start_diffdock_nim(ngc_api_key: str) -> None:
     )
 
 
+def stop_diffdock_nim() -> None:
+    """Stop the DiffDock NIM container, releasing its GPU VRAM. It was started with
+    --rm, so stopping it also removes it. No-op if it isn't running (e.g. it never
+    started, or was already stopped)."""
+    if not container_running(CONTAINER_NAME):
+        return
+    logger.info("Stopping DiffDock NIM container %r to release its GPU VRAM...", CONTAINER_NAME)
+    result = _run(["docker", "stop", CONTAINER_NAME], capture_output=True, text=True)
+    if result.returncode != 0:
+        logger.warning(
+            "Failed to stop DiffDock NIM container %r: %s", CONTAINER_NAME, result.stderr.strip()
+        )
+
+
 def wait_for_ready(timeout_s: float = READY_TIMEOUT_S) -> None:
     logger.info("Waiting for DiffDock NIM to become ready (%s)...", READY_URL)
     deadline = time.monotonic() + timeout_s
@@ -194,6 +211,15 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--project", help="Override PROJECT_FOLDER from --config.")
     parser.add_argument("--drug-folder", help="Override DRUG_FOLDER from --config.")
+    parser.add_argument(
+        "--keep-container", action="store_true",
+        help="Leave the DiffDock NIM container running after this script finishes, "
+        "instead of stopping it (the default). Its VRAM stays occupied until you stop "
+        "it yourself -- only pass this if you're about to run module3 again soon and "
+        "want to skip paying its model-load time twice. Leaving it running risks "
+        "GPU OOM in later module1/module2 GPU work (or another module3 run) on a "
+        "single-GPU machine.",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable debug-level logging.")
     return parser.parse_args()
 
@@ -239,6 +265,9 @@ def main() -> None:
     except (RuntimeError, subprocess.CalledProcessError) as e:
         logger.error("%s", e)
         sys.exit(1)
+    finally:
+        if not args.keep_container:
+            stop_diffdock_nim()
 
     logger.info("module3 done.")
 
