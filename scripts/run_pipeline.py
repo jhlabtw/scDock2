@@ -36,9 +36,10 @@ run appear):
     module1_processed_gpu_extras/   (markers, LIANA tables, docking_protein_list.csv/.txt, ...)
     module2/04_key_tf_identification/key_TF_table.csv   (+ module2's other subfolders)
     module3/                        (module3's project folder -- see below)
-      protein_list.txt              (moved here from module1_processed_gpu_extras/
+      protein_list.txt              (copied here from module1_processed_gpu_extras/
                                       docking_protein_list.txt, only when module1 is
-                                      also selected in this run)
+                                      also selected in this run -- the original stays
+                                      in module1_processed_gpu_extras/ too)
       protein/, diffdock_results/   (written by run_module3.py itself)
     pipeline_timing.txt
 
@@ -274,7 +275,7 @@ def main() -> None:
                         f"module3: {docking_list_src} not found -- check Run_LIANA_run_liana "
                         f"in --module1_config; module3 needs module1's docking_protein_list.txt."
                     )
-                shutil.move(docking_list_src, os.path.join(module3_dir, "protein_list.txt"))
+                shutil.copy2(docking_list_src, os.path.join(module3_dir, "protein_list.txt"))
                 module3_cmd += ["--project", module3_dir]
             # else: module3 is the first selected module -- no --project override, its own
             # --module3_config supplies PROJECT_FOLDER instead (see configs/module3_config.yaml).

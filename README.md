@@ -2,7 +2,7 @@
 
 The GPU version of scDock — from single-cell data analysis to drug prediction by docking.
 
-scDock2 將原本的 scDock 流程重新整理成一組可重現、可獨立執行的 script：
+scDock2 將原本的 [scDock](https://github.com/Andrewneteye4343/scDock) 流程重新整理成一組可重現、可獨立執行的 script：
 從 single-cell 資料出發，找出各細胞群/細胞型別對應的候選 target，
 再透過 GPU 加速的 docking 運算，最終產出藥物候選的預測與排名。
 
@@ -94,7 +94,7 @@ module」。
 ## 快速開始
 
 `scripts/` 底下都是原始碼，不用 pip 安裝，裝好依賴後直接執行 `.py` 檔即可。
-`conda env create -f environment.yml` 是 module0/2/3 唯一支援的環境安裝方式，
+`conda env create -f environment.yml` 是 module0/1（wrapper）/2/3 唯一支援的環境安裝方式，
 每個套件版本都鎖死在實際驗證過能動的組合（regvelo/scvi-tools/torch 之間的版本
 互相牽制得很緊，放寬任一個都可能解不出可安裝的組合，見檔案內註解）。
 
@@ -103,6 +103,14 @@ module1 是例外：它的分析本身跑在另一個環境裡（見上面目錄
 還需要主機上有 `docker`（含 compose plugin）跟一張可用的 GPU；
 `run_module1.py` 執行時會自動把 `docker-compose.gpu.yaml` 那個容器啟動起來，
 不用手動先 `docker compose up`。
+
+這個容器執行完 module1 後**不會自動關閉**，會繼續留著待機（`sleep infinity`），
+這是刻意的：容器閒置時不會持續佔用 GPU 顯存，留著才能讓下一次執行跳過約 5
+分鐘的套件安裝時間（見 [run_module1.py](scripts/module1/run_module1.py) 內的
+註解）。如果要手動關閉，釋放它佔用的資源：
+```bash
+docker compose -f docker-compose.gpu.yaml down
+```
 
 module2 需要下載 GRN 推論相關檔案, 並把這些檔案路徑寫入 Module2 config file 中，TF list 可以至 [SCENICprotocol](https://github.com/aertslab/SCENICprotocol) 進行下載，或是取用由該處下載的範例檔  `./examples/scenic_dataset` 中取用
 ```bash
@@ -184,7 +192,7 @@ python scripts/run_pipeline.py \
 
 | 選到的第一個 module | 要在它的 config 裡設定 |
 | ------ | ---- |
-| module1 | `Load_QC_input_files`（+ `Load_QC_input_type: h5ad`），見 [configs/module1_config.yaml](configs/module1_config.yaml) |
+| module1 | `Load_QC_input_files`（+ `Load_QC_input_type`，必須明確填成 `h5ad`/`10x`/`multi10x`/`h5`/`txt` 其中一種——漏填會直接報錯，不會偷偷當成 `multi10x`），見 [configs/module1_config.yaml](configs/module1_config.yaml) |
 | module2 | `adata`，見 [configs/module2_config.yaml](configs/module2_config.yaml) |
 | module3（且這次 `--module` 沒有選 module1） | `PROJECT_FOLDER`，見 [configs/module3_config.yaml](configs/module3_config.yaml) |
 
@@ -235,7 +243,7 @@ QC/normalize/clustering **不屬於** module0，那是 module1 的工作。
 | Module | Config | 內容 |
 | ------ | ------ | ---- |
 | module0 | [configs/module0_config.yaml](configs/module0_config.yaml)（必填） | `reference`（kb ref 參數）+ `kb_count`（kb count 參數 + `samples` 清單）。 |
-| module1 | [configs/module1_config.yaml](configs/module1_config.yaml)（選填） | `scDock2_gpu.py` 自己的扁平 key schema（`Load_QC_*`/`DR_Cluster_*`/`Markers_Annotation_*`/`Run_LIANA_*`……），跟其他 module 的巢狀短 key 風格不同，直接沿用上游、沒有轉譯層；省略的話用 scDock2_gpu.py 內建的預設值（mouse/kidney）。`output_dir` 一律由 `run_module1.py` 依 `-o` 覆寫。`Load_QC_input_files`/`Load_QC_input_type` 只在有傳 `-i` 時才會被覆寫（強制成 h5ad）；沒傳 `-i` 就直接讀 config 裡這兩個 key（必須是容器內看得到的路徑：`/work/...` 或 `/data/...`，且 `Load_QC_input_type` 要是 `h5ad`）。 |
+| module1 | [configs/module1_config.yaml](configs/module1_config.yaml)（選填） | `scDock2_gpu.py` 自己的扁平 key schema（`Load_QC_*`/`DR_Cluster_*`/`Markers_Annotation_*`/`Run_LIANA_*`……），跟其他 module 的巢狀短 key 風格不同，直接沿用上游、沒有轉譯層；省略的話用 scDock2_gpu.py 內建的預設值（mouse/kidney）。`output_dir` 一律由 `run_module1.py` 依 `-o` 覆寫。`Load_QC_input_files`/`Load_QC_input_type` 只在有傳 `-i` 時才會被覆寫（強制成 `h5ad`）；沒傳 `-i` 就直接讀 config 裡這兩個 key——`Load_QC_input_files` 必須是容器內看得到的路徑（`/work/...` 或 `/data/...`），`Load_QC_input_type` 可以是 `h5ad`/`10x`/`multi10x`/`h5`/`txt` 其中一種，且現在一定要明確填，漏填會直接報錯（不會再偷偷當成 `multi10x`）。 |
 | module2 | [configs/module2_config.yaml](configs/module2_config.yaml)（必填） | `tf_list_path` / `feathers_path` / `motif_path` / `species` / `processing` / `class_key` / `top_n_tfs`。只換掉 `run_module2.py` 自己這層的 flag——底下 4 支真實 script（`GRNinference.py` 等）還是吃它們原本的 CLI flag，不受影響。`adata` 只在沒傳 `--adata` 時才會讀。 |
 | module3 | [configs/module3_config.yaml](configs/module3_config.yaml)（必填） | `NGC_API_KEY`（也可以改用環境變數 `NGC_API_KEY`，不寫進檔案裡）、`DRUG_FOLDER`（ligand `.sdf` 資料夾）一定會讀；`PROJECT_FOLDER` 只在 `--module 3` 沒有跟 module1 一起選、也沒傳 `--project` 時才會讀。 |
 
@@ -270,14 +278,19 @@ module2 的 GRN/RegVelo 串接已經是真的在跑的實作。要補實作 modu
 - `run_pipeline.py` 執行完，`--output_dir` 底下會有：
   ```
   module0_raw.h5ad
-  module1_processed.h5ad                 ← module2 實際讀的檔案（scType 標註後的 AnnData）
+  module1_processed.h5ad                 ← module2 的 GRNinference.py/KeyTFidentification.py 讀的
+                                            檔案（.X 是 RAW counts、完整基因集；.obs 帶 scType/leiden
+                                            標註）
+  module1_processed_hvg.h5ad             ← module2 的 processDataAddGRN.py 讀的檔案（.X 是
+                                            log1p/HVG/scaled，PCA/neighbors/UMAP 已算好）
   module1_processed_gpu_extras/          ← module1 的附加產出：markers.csv、sctype_scores.csv、
                                             LIANA 表格與圖、docking_protein_list.csv/.txt 等
                                             （module3 只讀其中的 docking_protein_list.txt，見下）
   module2/04_key_tf_identification/key_TF_table.csv   （+ module2 其他子資料夾）
   module3/                               ← module3 的 project folder
     protein_list.txt                     ← 從 module1_processed_gpu_extras/docking_protein_list.txt
-                                            移過來改檔名（只在這次 --module 有包含 module1 時才會建立；
+                                            複製過來改檔名（原檔留在 module1_processed_gpu_extras/
+                                            不動；只在這次 --module 有包含 module1 時才會建立；
                                             單獨跑 module3 則是使用者自己在 --module3_config 指定的
                                             PROJECT_FOLDER，不會長在這裡）
     protein/, diffdock_results/          ← run_m3.py 自己寫的受體結構、docking 結果（最終結果）
