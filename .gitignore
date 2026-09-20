@@ -17,6 +17,9 @@ env/
 # Jupyter
 .ipynb_checkpoints/
 
+# Docs build output (Sphinx)
+docs/_build/
+
 # Data / outputs (keep toy_dataset tracked, ignore generated results)
 outputs/
 results/
