@@ -1,41 +1,47 @@
 # module0 config — `run_module0.py --config configs/module0_config.yaml -o OUT.h5ad`
 #
-# Concrete, runnable example: 10x Cell Ranger ARC GRCh38-2020-A reference +
-# the SRR6470906/SRR6470907 example dataset (see examples/toy_dataset/README.md
-# for the one-time download steps). Paths match what a manual run under
-# ~/scDock2 and ~/kb_python would produce — adjust to wherever you actually
-# downloaded things.
+# Two top-level sections: `reference` (kb ref params, built once then reused across
+# every run) and `kb_count` (kb count params + the `samples` list, run once per
+# sample). See run_module0.py's own docstring/quantifyRNA() for what each step does.
+#
+# Concrete, runnable example below: 10x Cell Ranger ARC GRCh38-2020-A reference +
+# the SRR6470906/SRR6470907 example dataset (see examples/toy_dataset/README.md for
+# the one-time download steps). Paths match a manual run under ~/scDock2 and
+# ~/kb_python -- adjust to wherever you actually downloaded things.
 
-reference: # `kb ref --workflow nac ...` — built once, then reused
-  genome_fasta: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/genome.fa
-  gtf: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/genes.gtf
-  workflow: nac
-  index_path: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/nac_index.idx
-  t2g_path: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/t2g.txt
-  cdna_fa: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/cdna.fa
-  nascent_fa: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/nascent.fa
-  t2c_cdna: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/t2c_cdna.txt
-  t2c_nascent: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/t2c_nascent.txt
-  tmp_dir: ./tmp_kb_ref
-  keep_tmp: true
-  verbose: true
-  skip_if_index_exists: true # don't rebuild a multi-hour index every run
+# ── Reference (`kb ref --workflow nac ...`, built once then reused) ────────────
+reference:
+  genome_fasta: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/genome.fa      # [string] Required. Genome FASTA.
+  gtf: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/genes.gtf               # [string] Required. Gene annotation GTF.
+  workflow: nac                                                                # [string] kb ref --workflow. Default "nac".
+  index_path: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/nac_index.idx    # [string] Required. Where the built index is written to (and read back from on later runs).
+  t2g_path: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/t2g.txt            # [string] Required. Transcript->gene->symbol mapping kb ref writes; also read directly by run_module0.py to promote adata.var_names to gene symbols.
+  cdna_fa: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/cdna.fa             # [string] Required. Spliced (cDNA) transcript FASTA.
+  nascent_fa: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/nascent.fa       # [string] Required. Unspliced (nascent) transcript FASTA.
+  t2c_cdna: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/t2c_cdna.txt       # [string] Required. Spliced transcript capture list.
+  t2c_nascent: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/t2c_nascent.txt # [string] Required. Unspliced transcript capture list.
+  tmp_dir: ./tmp_kb_ref            # [string] kb ref --tmp. Default "./tmp_kb_ref".
+  keep_tmp: true                   # [boolean] kb ref --keep-tmp. Default true.
+  verbose: true                    # [boolean] kb ref --verbose. Default true.
+  skip_if_index_exists: true       # [boolean] Skip `kb ref` when index_path already exists, so re-running the pipeline doesn't rebuild a multi-hour index every time. Default true.
+  # log_path: ~/logs/kb_ref.log    # [string/null] Tee kb ref's output to this file. null = not written. Default null.
 
-kb_count: # `kb count --workflow nac --h5ad --cellranger ...` per sample
-  technology: 10xv2
-  workflow: nac
-  filter: bustools
-  sum: total
-  h5ad: true
-  cellranger: true
-  threads: 12
-  memory: 64G
-  keep_tmp: true
-  log_dir: ~/logs
-  samples:
-    - name: SRR6470906
-      output_dir: ~/kb_python/SRR6470906
-      fastqs: # R1/R2 pairs, one pair per lane, in order
+# ── kb_count (`kb count --workflow nac --h5ad --cellranger ...`, per sample) ───
+kb_count:
+  technology: 10xv2       # [string] kb count -x. Default "10xv2".
+  workflow: nac            # [string] kb count --workflow. Default "nac".
+  filter: bustools          # [string/null] kb count --filter. null = no --filter flag passed. Default null.
+  sum: total                 # [string] kb count --sum. Default "total".
+  h5ad: true                  # [boolean] Pass --h5ad. Default true.
+  cellranger: true             # [boolean] Pass --cellranger. Default true.
+  threads: 12                   # [integer] kb count -t. Default 8.
+  memory: 64G                    # [string] kb count -m. Default "16G".
+  keep_tmp: true                  # [boolean] kb count --keep-tmp. Default true.
+  log_dir: ~/logs                  # [string/null] Directory for each sample's kb_count_<name>.log. null = not written. Default null.
+  samples:                           # [list] Required. One entry per sample.
+    - name: SRR6470906               #   [string] Sample name -- tags adata.obs["sample"] and names this sample's log file.
+      output_dir: ~/kb_python/SRR6470906  # [string] kb count -o for this sample.
+      fastqs:                        #   [list] R1/R2 pairs, one pair per lane, in order (e.g. [L001_R1, L001_R2, L002_R1, L002_R2]).
         - ~/kb_python/data/SRR6470906_S1_L001_R1_001.fastq.gz
         - ~/kb_python/data/SRR6470906_S1_L001_R2_001.fastq.gz
         - ~/kb_python/data/SRR6470906_S1_L002_R1_001.fastq.gz
