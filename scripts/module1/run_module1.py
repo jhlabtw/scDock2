@@ -38,6 +38,10 @@ that:
      else the run produced (markers, scType scores, LIANA tables/figures,
      docking_protein_list.csv, ...) next to -o for inspection
 
+Set SCDOCK_MODULE1_CONDA_ENV to run scDock2_gpu.py natively via `conda run` instead of
+steps 1 and 3 above -- for hosts with no Docker (e.g. a Slurm/Pyxis job) where that
+conda env already has the GPU stack installed directly. See NATIVE_CONDA_ENV below.
+
 -i is optional: omit it (e.g. running module1 standalone, or as the first
 module in run_pipeline.py's --module selection, with no module0 output to
 hand it) and Load_QC_input_files/Load_QC_input_type are read from --config
@@ -80,7 +84,19 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = REPO_ROOT / "docker-compose.gpu.yaml"
 # path *inside the container* -- docker-compose.gpu.yaml mounts REPO_ROOT at /work
 GPU_SCRIPT_IN_CONTAINER = "/work/scripts/module1/scDock2_gpu.py"
+# same script, host-visible path -- used instead of GPU_SCRIPT_IN_CONTAINER when
+# NATIVE_CONDA_ENV is set (see below).
+GPU_SCRIPT_NATIVE = REPO_ROOT / "scripts/module1/scDock2_gpu.py"
 PRODUCED_H5AD_NAME = "adata_annotated_sctype.h5ad"  # filename scDock2_gpu.py always writes to output_dir
+
+# When set, module1's GPU backend runs scDock2_gpu.py directly via `conda run -n
+# $SCDOCK_MODULE1_CONDA_ENV` instead of `docker compose exec ... backend` -- for hosts
+# where Docker isn't available (e.g. a Slurm job already running inside its own
+# Pyxis/enroot container) but a conda env with the GPU stack (rapids-singlecell, the
+# pinned torch/scvi-tools, etc. -- see docker-compose.gpu.yaml's EXTRA_PIP_PACKAGES) has
+# been installed into it directly. Paths are then used as-is (no /work or /data
+# translation), since that env already sees the same filesystem this process does.
+NATIVE_CONDA_ENV = os.environ.get("SCDOCK_MODULE1_CONDA_ENV")
 
 
 def _run(cmd: list[str], **kwargs) -> None:
@@ -215,12 +231,16 @@ def run_gpu_backend(
     itself reads; the raw-counts recovery below reads back scDock2_gpu.py's own
     adata_raw_counts_full.h5ad for the non-h5ad formats, rather than re-reading the
     original 10x/h5/txt files on the host.
+
+    Set SCDOCK_MODULE1_CONDA_ENV to skip Docker entirely and run scDock2_gpu.py via
+    `conda run -n $SCDOCK_MODULE1_CONDA_ENV` instead -- see NATIVE_CONDA_ENV above.
     """
-    if shutil.which("docker") is None:
+    if NATIVE_CONDA_ENV is None and shutil.which("docker") is None:
         raise RuntimeError(
             "module1's GPU backend needs the `docker` CLI (with the compose plugin) on "
-            "PATH. Install Docker, or see docker-compose.gpu.yaml's header for how this "
-            "environment is meant to be run."
+            "PATH. Install Docker, or set SCDOCK_MODULE1_CONDA_ENV to a conda env that "
+            "already has the GPU stack installed natively, or see "
+            "docker-compose.gpu.yaml's header for how this environment is meant to be run."
         )
 
     output_path = Path(output_path).expanduser().resolve()
@@ -228,17 +248,25 @@ def run_gpu_backend(
     output_hvg_path = Path(output_hvg_path).expanduser().resolve()
     output_hvg_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # 1) make sure the GPU service is up. Idempotent: if it's already running this is a
-    #    few seconds, not a rebuild or a repeat of the ~5 min EXTRA_PIP_PACKAGES install
-    #    (that install happens once per container start, not per `up`/`exec` call) --
-    #    leaving the container running between pipeline runs is what avoids paying it
-    #    every time.
-    logger.info("Ensuring the GPU container is up (docker compose -f %s up -d --wait)...", COMPOSE_FILE)
-    _run(["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--wait"])
-    # "healthy" (what --wait above waits for) fires before EXTRA_PIP_PACKAGES finishes
-    # installing -- see _wait_for_gpu_env_ready's docstring-comment for why this is a
-    # separate, necessary wait.
-    _wait_for_gpu_env_ready()
+    if NATIVE_CONDA_ENV is not None:
+        # Native env is installed ahead of time (not started per-run), so there's no
+        # container to bring up and no EXTRA_PIP_PACKAGES install to wait out.
+        logger.info(
+            "SCDOCK_MODULE1_CONDA_ENV=%s set; running scDock2_gpu.py natively instead "
+            "of via docker compose.", NATIVE_CONDA_ENV,
+        )
+    else:
+        # 1) make sure the GPU service is up. Idempotent: if it's already running this is a
+        #    few seconds, not a rebuild or a repeat of the ~5 min EXTRA_PIP_PACKAGES install
+        #    (that install happens once per container start, not per `up`/`exec` call) --
+        #    leaving the container running between pipeline runs is what avoids paying it
+        #    every time.
+        logger.info("Ensuring the GPU container is up (docker compose -f %s up -d --wait)...", COMPOSE_FILE)
+        _run(["docker", "compose", "-f", str(COMPOSE_FILE), "up", "-d", "--wait"])
+        # "healthy" (what --wait above waits for) fires before EXTRA_PIP_PACKAGES finishes
+        # installing -- see _wait_for_gpu_env_ready's docstring-comment for why this is a
+        # separate, necessary wait.
+        _wait_for_gpu_env_ready()
 
     # 2) stage -i (when given) and a resolved config under REPO_ROOT, the one mount every
     #    path in this function needs to resolve inside the container (./data and ./runs
@@ -274,7 +302,9 @@ def run_gpu_backend(
             # Anything the config file set for them is silently overridden, not merged --
             # module0's output has to be what gets analyzed when -i names it, regardless
             # of what a config copied from a previous run happens to still say.
-            cfg["Load_QC_input_files"] = _host_to_container(staged_input)
+            cfg["Load_QC_input_files"] = (
+                str(staged_input) if NATIVE_CONDA_ENV is not None else _host_to_container(staged_input)
+            )
             cfg["Load_QC_input_type"] = "h5ad"
             original_input_path = staged_input
         else:
@@ -287,7 +317,10 @@ def run_gpu_backend(
                     "run_pipeline.py needs when module1 is the first module run in a "
                     "--module selection, with no module0 output to hand it."
                 )
-            cfg["Load_QC_input_files"] = _resolve_config_input_path(str(cfg["Load_QC_input_files"]))
+            cfg["Load_QC_input_files"] = (
+                str(cfg["Load_QC_input_files"]) if NATIVE_CONDA_ENV is not None
+                else _resolve_config_input_path(str(cfg["Load_QC_input_files"]))
+            )
             if "Load_QC_input_type" not in cfg:
                 raise RuntimeError(
                     "module1's config-supplied Load_QC_input_files is set, but "
@@ -302,7 +335,10 @@ def run_gpu_backend(
                     "are the formats scDock2_gpu.py itself reads."
                 )
             if config_input_type == "h5ad":
-                original_input_path = _container_to_host(cfg["Load_QC_input_files"])
+                original_input_path = (
+                    Path(cfg["Load_QC_input_files"]) if NATIVE_CONDA_ENV is not None
+                    else _container_to_host(cfg["Load_QC_input_files"])
+                )
             else:
                 # multi10x/10x is a directory of per-sample subdirectories and h5/txt is one
                 # file per sample -- none is a single AnnData run_module1.py could re-read on
@@ -312,7 +348,9 @@ def run_gpu_backend(
                 # adata_raw_counts_full.h5ad once the container run below has produced it.
                 recover_from_container_artifact = True
         # -o always wins over whatever a copied-over config says, regardless of -i.
-        cfg["output_dir"] = _host_to_container(staged_out)
+        cfg["output_dir"] = (
+            str(staged_out) if NATIVE_CONDA_ENV is not None else _host_to_container(staged_out)
+        )
         if verbose:
             cfg.setdefault("Load_QC_verbose", 3)
 
@@ -320,13 +358,24 @@ def run_gpu_backend(
         with open(staged_config, "w") as f:
             yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=True)
 
-        # 3) run scDock2_gpu.py inside the already-running container.
-        logger.info("Running scDock2_gpu.py in the GPU container...")
-        _run([
-            "docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T",
-            "-e", f"SCDOCK_CONFIG={_host_to_container(staged_config)}",
-            "backend", "python", "-u", GPU_SCRIPT_IN_CONTAINER,
-        ])
+        # 3) run scDock2_gpu.py, either natively in $SCDOCK_MODULE1_CONDA_ENV or inside
+        #    the already-running GPU container.
+        if NATIVE_CONDA_ENV is not None:
+            logger.info("Running scDock2_gpu.py in conda env %s...", NATIVE_CONDA_ENV)
+            _run(
+                [
+                    "conda", "run", "--no-capture-output", "-n", NATIVE_CONDA_ENV,
+                    "python", "-u", str(GPU_SCRIPT_NATIVE),
+                ],
+                env={**os.environ, "SCDOCK_CONFIG": str(staged_config)},
+            )
+        else:
+            logger.info("Running scDock2_gpu.py in the GPU container...")
+            _run([
+                "docker", "compose", "-f", str(COMPOSE_FILE), "exec", "-T",
+                "-e", f"SCDOCK_CONFIG={_host_to_container(staged_config)}",
+                "backend", "python", "-u", GPU_SCRIPT_IN_CONTAINER,
+            ])
 
         if recover_from_container_artifact:
             original_input_path = staged_out / "adata_raw_counts_full.h5ad"
