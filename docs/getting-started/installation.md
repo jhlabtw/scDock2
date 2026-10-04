@@ -77,6 +77,24 @@ actually **has a value set**. An empty string `""` (the default) or the
 placeholder text `<Your API Key>` shown in the comment are both treated as
 unset and fall back to the environment variable.
 
+## Hosts without Docker (HPC / Slurm)
+
+Everything above assumes Docker is available. On a cluster where jobs
+already run inside a container (e.g. Slurm + Pyxis) and there is no `docker`
+CLI, module1 and module3 can run without Docker by setting environment
+variables. Without them, the pipeline behaves exactly as described above.
+
+| Variable | Module | Effect |
+|---|---|---|
+| `SCDOCK_MODULE1_CONDA_ENV` | 1 | Run module1's GPU analysis in this pre-installed conda env instead of the Docker container. |
+| `SCDOCK_MODULE3_EXTERNAL_NIM` | 3 | Use a DiffDock NIM you started yourself on the same node, instead of starting one with Docker. |
+| `SCDOCK_DIFFDOCK_NIM_BASE_URL` | 3 | Address of that NIM (default `http://localhost:8000`). |
+| `SCDOCK_M3_PREFETCH` | 3 | `1` overlaps DiffDock with Uni-Dock across genes. Leave off on a single GPU. |
+
+See the "Running without Docker" sections of the
+[Module 1](../tutorials/module1.md) and [Module 3](../tutorials/module3.md)
+tutorials for details.
+
 ## Next
 
 Once the environment is installed, head to [Quick Start](quick-start.md).

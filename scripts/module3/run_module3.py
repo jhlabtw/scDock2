@@ -26,10 +26,14 @@ set that container up by hand:
 Set SCDOCK_MODULE3_EXTERNAL_NIM to skip all of Docker's part (steps 1, 2 and 5) --
 for hosts with no Docker (e.g. a Slurm/Pyxis job) where a DiffDock NIM instance is
 already running externally, started some other way (e.g. its own Pyxis/Slurm job).
-It must be reachable at http://localhost:8000, same as always -- diffdock_nim_runner.py
-hits that address unconditionally, so the external NIM instance has to be on the same
-node as this process (Pyxis's default host networking makes that automatic; there's no
-port-mapping flag to adjust here as there would be with `docker run -p`).
+The external NIM is reached at SCDOCK_DIFFDOCK_NIM_BASE_URL (default
+http://localhost:8000), used for both the readiness check here and run_m3.py's DiffDock
+requests -- point it at another port when 8000 may collide with another user's service
+on a shared node.
+
+Only change SCDOCK_DIFFDOCK_NIM_BASE_URL together with SCDOCK_MODULE3_EXTERNAL_NIM: in
+Docker mode this wrapper always publishes its own container on port 8000, so a different
+URL would make step 3 poll the wrong address until READY_TIMEOUT_S expires.
 
 PROJECT_FOLDER/DRUG_FOLDER come from --config by default; --project/--drug-folder
 override them on the command line. See m3main_script/run_m3.py --help (or

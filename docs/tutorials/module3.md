@@ -39,7 +39,10 @@ docking pipeline** underneath it, which is itself four chained steps.
 | **4. Uni-Dock local refinement** | `unidock_runner.py` | Converts the receptor PDB to `.pdbqt` with `unidocktools proteinprep`, prepares ligands with `unidocktools ligandprep`; for each surviving DiffDock pose, computes a **local search box** centered on that pose's coordinates (refining around the binding site DiffDock already predicted, not a blind search of the whole protein); then runs GPU `unidock --local_only --scoring vina --num_modes 1` in batches for local refinement, producing a final, locally-optimized pose and Vina score per ligand. |
 
 Each gene runs the full step 2→3→4 loop independently, one after another;
-only step 1 (receptor download) fetches every gene at once.
+only step 1 (receptor download) fetches every gene at once. (Setting
+`SCDOCK_M3_PREFETCH=1` overlaps the next gene's DiffDock with the current
+gene's steps 3–4 — see "Running without Docker" below for when that's
+worth it.)
 
 ## Worth noting
 
@@ -47,10 +50,11 @@ only step 1 (receptor download) fetches every gene at once.
   scoring) over every ligand, and only the top 20% by confidence go on to the
   more expensive, locally-focused GPU refinement in Uni-Dock — this avoids
   paying for local optimization on every single ligand.
-- If `receptor_download.py` can't find any PDB or AlphaFold structure for a
-  gene, or finds more than one PDB file, `run_m3.py` exits the entire
-  pipeline immediately rather than skipping that gene and continuing with
-  the rest.
+- A gene that fails — no PDB or AlphaFold structure found, more than one PDB
+  file, or any of steps 2–4 failing — is **skipped**, and the remaining genes
+  keep running. Skipped genes and the reason for each are printed at the end
+  and written to the timing summary. module3 only exits with an error if
+  **every** gene fails (or if step 1, the receptor download, fails).
 
 ## Running it
 
@@ -79,6 +83,36 @@ What it does, so you don't have to set the container up by hand:
 
 `PROJECT_FOLDER`/`DRUG_FOLDER` come from `--config` by default;
 `--project`/`--drug-folder` override them on the command line.
+
+## Running without Docker (HPC / Slurm)
+
+On a cluster where jobs already run inside a container (e.g. Slurm + Pyxis)
+there is no `docker` CLI, so `run_module3.py` can't start NIM itself. Start a
+DiffDock NIM instance yourself on the **same node** (e.g. as its own Slurm
+job), then set these before running module3:
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SCDOCK_MODULE3_EXTERNAL_NIM` | unset | Any non-empty value skips `docker login`, starting NIM and stopping it afterward. `NGC_API_KEY` is then not required. |
+| `SCDOCK_DIFFDOCK_NIM_BASE_URL` | `http://localhost:8000` | Where the external NIM listens. Use another port when 8000 may be taken by another user on a shared node. |
+| `SCDOCK_M3_PREFETCH` | `0` | `1` runs the next gene's DiffDock while the current gene runs pose extraction and Uni-Dock. |
+
+```bash
+export SCDOCK_MODULE3_EXTERNAL_NIM=1
+export SCDOCK_DIFFDOCK_NIM_BASE_URL=http://localhost:8010
+python scripts/module3/run_module3.py --config configs/module3_config.yaml
+```
+
+Notes:
+
+- Only change `SCDOCK_DIFFDOCK_NIM_BASE_URL` together with
+  `SCDOCK_MODULE3_EXTERNAL_NIM`. In Docker mode the wrapper always starts its
+  own container on port 8000, so a different URL would make it wait for the
+  wrong address until the 30-minute readiness timeout.
+- Leave `SCDOCK_M3_PREFETCH` off on a single GPU. Prefetching only speeds
+  things up when NIM has its own GPU; on one GPU, NIM and Uni-Dock compete for
+  the same card (risking out-of-memory errors), and because genes overlap,
+  per-gene times no longer add up to the total run time.
 
 ## Config reference
 
