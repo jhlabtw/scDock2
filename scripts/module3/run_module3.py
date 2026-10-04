@@ -69,10 +69,13 @@ CONTAINER_NAME = "diffdock-nim"
 # treated the same as unset, so a leftover/copy-pasted placeholder doesn't silently
 # shadow the NGC_API_KEY environment variable fallback (see main()).
 NGC_API_KEY_PLACEHOLDER = "<Your API Key>"
-HOST_PORT = 8000  # must stay 8000: diffdock_nim_runner.py (called by run_m3.py) hits http://localhost:8000 and has no override wired through run_m3.py.
+HOST_PORT = 8000
 GPU_DEVICE = "0"
 SHM_SIZE = "2G"
-READY_URL = f"http://localhost:{HOST_PORT}/v1/health/ready"
+# Read the same env var as run_m3.py so health check and DiffDock requests
+# both target the same NIM instance (e.g. port 8010 on a shared Slurm node).
+_DIFFDOCK_NIM_BASE_URL = os.environ.get("SCDOCK_DIFFDOCK_NIM_BASE_URL", f"http://localhost:{HOST_PORT}")
+READY_URL = f"{_DIFFDOCK_NIM_BASE_URL}/v1/health/ready"
 READY_TIMEOUT_S = 30 * 60
 READY_POLL_S = 10
 
