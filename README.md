@@ -198,6 +198,38 @@ python scripts/run_pipeline.py \
 
 每支 script 的完整參數見 `--help`（例如 `python scripts/module0/run_module0.py --help`）。
 
+### 沒有 Docker 的主機（HPC / Slurm）
+
+以上都假設主機有 Docker。如果是在 job 本身就跑在容器裡、沒有 `docker` 指令的叢集上
+（例如 Slurm + Pyxis），可以設定下列環境變數，讓 module1/module3 不經過 Docker 執行。
+都不設的話，行為跟上面描述的完全一樣。
+
+| 環境變數 | Module | 作用 |
+| ------ | ---- | ---- |
+| `SCDOCK_MODULE1_CONDA_ENV` | 1 | module1 的 GPU 分析改用這個預先裝好 GPU 套件的 conda env 跑（`conda run -n`），不啟動 Docker 容器。 |
+| `SCDOCK_MODULE3_EXTERNAL_NIM` | 3 | 設任意非空值：改用自己在**同一個 node** 上另外啟動的 DiffDock NIM，跳過 `docker login`、啟動與關閉 NIM，也不需要 `NGC_API_KEY`。 |
+| `SCDOCK_DIFFDOCK_NIM_BASE_URL` | 3 | 外部 NIM 的位址，預設 `http://localhost:8000`；共用 node 上 8000 可能被別人佔用時改用其他 port。 |
+| `SCDOCK_M3_PREFETCH` | 3 | 設成 `1` 時，在目前 gene 做 pose 擷取與 Uni-Dock 時，先送出下一個 gene 的 DiffDock。 |
+
+```bash
+export SCDOCK_MODULE1_CONDA_ENV=scdock2_gpu_m1
+export SCDOCK_MODULE3_EXTERNAL_NIM=1
+export SCDOCK_DIFFDOCK_NIM_BASE_URL=http://localhost:8010
+python scripts/run_pipeline.py --module 1,3 \
+    --module1_config configs/module1_config.yaml \
+    --module3_config configs/module3_config.yaml \
+    --output_dir outputs/run1
+```
+
+注意：
+- `SCDOCK_DIFFDOCK_NIM_BASE_URL` 只能跟 `SCDOCK_MODULE3_EXTERNAL_NIM` 一起改。Docker 模式下
+  wrapper 一律把自己的 NIM 開在 8000，改成別的位址會讓它一直等錯的 port，直到 30 分鐘 timeout。
+- 只有一張 GPU 時不要開 `SCDOCK_M3_PREFETCH`：只有 NIM 有自己的 GPU 時才會變快；同一張卡上
+  NIM 跟 Uni-Dock 會互搶（可能 OOM），而且各 gene 時間互相重疊，加總會對不上總執行時間。
+
+module3 某個蛋白失敗（找不到結構、多個 PDB，或 DiffDock/Uni-Dock 失敗）時會**跳過該蛋白**
+繼續跑其他的，最後列出被跳過的清單並寫進 timing 檔；只有全部蛋白都失敗時才會以錯誤結束。
+
 ## 一次性設定：reference + 範例資料（module0）
 
 module0 用 [kb-python](https://www.kallistobus.tools/)（`kb ref` / `kb count`，

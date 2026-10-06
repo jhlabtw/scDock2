@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 
 import argparse
+import os
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 
@@ -17,6 +19,16 @@ RECEPTOR_DOWNLOADER = SCRIPT_DIR / "receptor_download.py"
 DIFFDOCK_RUNNER = SCRIPT_DIR / "diffdock_nim_runner.py"
 EXTRACT_POSE = SCRIPT_DIR / "extract_pose.py"
 UNIDOCK_RUNNER = SCRIPT_DIR / "unidock_runner.py"
+
+# Shared Slurm nodes have no per-job network namespace, so NIM's default
+# port 8000 can silently collide with another user's service on the same
+# node; --base-url lets a job point at its own NIM instead.
+DIFFDOCK_NIM_BASE_URL = os.environ.get("SCDOCK_DIFFDOCK_NIM_BASE_URL", "http://localhost:8000")
+
+# Off by default: with a single GPU, NIM and Uni-Dock would contend for the
+# same card (OOM risk), and overlapped genes make per-gene timings no longer
+# add up to wall-clock. Only enable when NIM runs on a separate GPU.
+PREFETCH_DIFFDOCK = os.environ.get("SCDOCK_M3_PREFETCH", "0") == "1"
 
 
 # ============================================================
@@ -64,6 +76,11 @@ def format_duration(seconds):
     return f"{s:.1f}s"
 
 
+class GeneStepError(Exception):
+    """Raised when a per-gene step fails; caught by the gene loop so one bad
+    protein is skipped instead of aborting every other protein in the run."""
+
+
 def run_step(command, error_message):
 
     start = time.perf_counter()
@@ -73,7 +90,7 @@ def run_step(command, error_message):
     elapsed = time.perf_counter() - start
 
     if result.returncode != 0:
-        sys.exit(error_message)
+        raise GeneStepError(error_message)
 
     return elapsed
 
@@ -151,14 +168,17 @@ def main():
     print("Step 1: Receptor download")
     print("=" * 60)
 
-    timings["receptor_download"] = run_step(
-        [
-            sys.executable,
-            str(RECEPTOR_DOWNLOADER),
-            str(project),
-        ],
-        "ERROR: Receptor download failed",
-    )
+    try:
+        timings["receptor_download"] = run_step(
+            [
+                sys.executable,
+                str(RECEPTOR_DOWNLOADER),
+                str(project),
+            ],
+            "ERROR: Receptor download failed",
+        )
+    except GeneStepError as e:
+        sys.exit(str(e))
 
     print(f"Step 1 completed in {format_duration(timings['receptor_download'])}")
 
@@ -180,150 +200,170 @@ def main():
 
 
     # ========================================================
-    # Run Module 3
+    # Run Module 3 -- with SCDOCK_M3_PREFETCH=1, the NEXT gene's
+    # DiffDock (NIM's GPU) is prefetched while the CURRENT gene's
+    # pose extraction (CPU) and Uni-Dock (this job's own GPU) run.
     # ========================================================
+
+    print(f"DiffDock prefetch: {'ON' if PREFETCH_DIFFDOCK else 'OFF'}")
+
+    failed_genes = []
+
+    # Resolve PDBs up front so a bad gene (no/multiple PDB) never occupies
+    # a prefetch slot and is reported before any real work starts on it.
+    genes = []
 
     for gene_dir in gene_dirs:
 
         gene = gene_dir.name
-        gene_start = time.perf_counter()
-
-        print()
-        print("=" * 60)
-        print(f"[{gene}] Start")
-        print("=" * 60)
-
-
-        # ====================================================
-        # Find PDB receptor
-        # ====================================================
-
         pdb_files = list(gene_dir.glob("*.pdb"))
 
         if len(pdb_files) == 0:
-            sys.exit(
-                f"ERROR: No PDB found for {gene}"
-            )
+            print(f"[{gene}] SKIPPED: No PDB found for {gene}")
+            failed_genes.append({"gene": gene, "reason": f"No PDB found for {gene}"})
+            continue
 
         if len(pdb_files) > 1:
-            sys.exit(
-                f"ERROR: Multiple PDB files found for {gene}"
-            )
+            print(f"[{gene}] SKIPPED: Multiple PDB files found for {gene}")
+            failed_genes.append({"gene": gene, "reason": f"Multiple PDB files found for {gene}"})
+            continue
 
-        protein_pdb = pdb_files[0]
+        genes.append({
+            "gene": gene,
+            "protein_pdb": pdb_files[0],
+            "gene_output": diffdock_output / gene,
+            "gene_unidock_output": unidock_output / gene,
+        })
 
-        gene_output = (
-            diffdock_output
-            / gene
-        )
+    def submit_diffdock(executor, entry):
 
-        gene_unidock_output = (
-            unidock_output
-            / gene
-        )
-
-
-        # ====================================================
-        # Step 2 - DiffDock
-        # ====================================================
-
-        print(
-            f"[{gene}] Step 2: DiffDock"
-        )
-
-        diffdock_elapsed = run_step(
+        return executor.submit(
+            run_step,
             [
                 sys.executable,
                 str(DIFFDOCK_RUNNER),
 
                 "--protein",
-                str(protein_pdb),
+                str(entry["protein_pdb"]),
 
                 "--dataset",
                 str(drug_folder),
 
                 "--output",
-                str(gene_output),
+                str(entry["gene_output"]),
+
+                "--base-url",
+                DIFFDOCK_NIM_BASE_URL,
             ],
 
-            f"ERROR: DiffDock failed at {gene}",
+            f"DiffDock failed at {entry['gene']}",
         )
 
-        print(
-            f"[{gene}] Step 2 completed in {format_duration(diffdock_elapsed)}"
-        )
+    with ThreadPoolExecutor(max_workers=2) as executor:
+
+        diffdock_futures = {}
+
+        for i, entry in enumerate(genes):
+
+            gene = entry["gene"]
+            gene_start = time.perf_counter()
+
+            print()
+            print("=" * 60)
+            print(f"[{gene}] Start")
+            print("=" * 60)
+
+            try:
+
+                # ============================================
+                # Step 2 - DiffDock (may already be in flight)
+                # ============================================
+
+                print(f"[{gene}] Step 2: DiffDock")
+
+                if gene not in diffdock_futures:
+                    diffdock_futures[gene] = submit_diffdock(executor, entry)
+
+                diffdock_elapsed = diffdock_futures.pop(gene).result()
+
+                print(f"[{gene}] Step 2 completed in {format_duration(diffdock_elapsed)}")
+
+                if PREFETCH_DIFFDOCK and i + 1 < len(genes):
+                    next_entry = genes[i + 1]
+                    diffdock_futures[next_entry["gene"]] = submit_diffdock(executor, next_entry)
 
 
-        # ====================================================
-        # Step 3 - Extract Top 20%
-        # ====================================================
+                # ============================================
+                # Step 3 - Extract Top 20%
+                # ============================================
 
-        print(
-            f"[{gene}] Step 3: Extract top 20% poses"
-        )
+                print(f"[{gene}] Step 3: Extract top 20% poses")
 
-        extract_pose_elapsed = run_step(
-            [
-                sys.executable,
-                str(EXTRACT_POSE),
-                str(gene_output),
-            ],
+                extract_pose_elapsed = run_step(
+                    [
+                        sys.executable,
+                        str(EXTRACT_POSE),
+                        str(entry["gene_output"]),
+                    ],
 
-            f"ERROR: Pose extraction failed at {gene}",
-        )
+                    f"Pose extraction failed at {gene}",
+                )
 
-        print(
-            f"[{gene}] Step 3 completed in {format_duration(extract_pose_elapsed)}"
-        )
+                print(f"[{gene}] Step 3 completed in {format_duration(extract_pose_elapsed)}")
 
 
-        # ====================================================
-        # Step 4 - Uni-Dock Local Refinement
-        # ====================================================
+                # ============================================
+                # Step 4 - Uni-Dock Local Refinement
+                # ============================================
 
-        print(
-            f"[{gene}] Step 4: Uni-Dock local refinement"
-        )
+                print(f"[{gene}] Step 4: Uni-Dock local refinement")
 
-        unidock_elapsed = run_step(
-            [
-                sys.executable,
-                str(UNIDOCK_RUNNER),
+                unidock_elapsed = run_step(
+                    [
+                        sys.executable,
+                        str(UNIDOCK_RUNNER),
 
-                "--protein",
-                str(protein_pdb),
+                        "--protein",
+                        str(entry["protein_pdb"]),
 
-                "--diffdock-output",
-                str(gene_output),
+                        "--diffdock-output",
+                        str(entry["gene_output"]),
 
-                "--output",
-                str(gene_unidock_output),
-            ],
+                        "--output",
+                        str(entry["gene_unidock_output"]),
+                    ],
 
-            f"ERROR: Uni-Dock failed at {gene}",
-        )
+                    f"Uni-Dock failed at {gene}",
+                )
 
-        print(
-            f"[{gene}] Step 4 completed in {format_duration(unidock_elapsed)}"
-        )
+                print(f"[{gene}] Step 4 completed in {format_duration(unidock_elapsed)}")
 
 
-        # ====================================================
-        # Protein complete
-        # ====================================================
+                # ============================================
+                # Protein complete
+                # ============================================
 
-        gene_elapsed = time.perf_counter() - gene_start
+                gene_elapsed = time.perf_counter() - gene_start
 
-        gene_timings[gene] = {
-            "diffdock": diffdock_elapsed,
-            "extract_pose": extract_pose_elapsed,
-            "unidock": unidock_elapsed,
-            "total": gene_elapsed,
-        }
+                gene_timings[gene] = {
+                    "diffdock": diffdock_elapsed,
+                    "extract_pose": extract_pose_elapsed,
+                    "unidock": unidock_elapsed,
+                    "total": gene_elapsed,
+                }
 
-        print(
-            f"[{gene}] Completed in {format_duration(gene_elapsed)}"
-        )
+                print(f"[{gene}] Completed in {format_duration(gene_elapsed)}")
+
+            except GeneStepError as e:
+
+                print(f"[{gene}] SKIPPED: {e}")
+
+                failed_genes.append({
+                    "gene": gene,
+                    "reason": str(e),
+                })
+
+                continue
 
 
     # ========================================================
@@ -347,6 +387,14 @@ def main():
 
     print(f"Total             : {format_duration(timings['total'])}")
 
+    if failed_genes:
+        print()
+        print("=" * 60)
+        print(f"Skipped proteins ({len(failed_genes)})")
+        print("=" * 60)
+        for entry in failed_genes:
+            print(f"[{entry['gene']}] {entry['reason']}")
+
     report_path = project / "module3_timing.txt"
 
     with open(report_path, "w") as f:
@@ -365,11 +413,22 @@ def main():
 
         f.write(f"Total: {timings['total']:.2f}s ({format_duration(timings['total'])})\n")
 
+        if failed_genes:
+            f.write(f"\nSkipped proteins ({len(failed_genes)}):\n")
+            for entry in failed_genes:
+                f.write(f"[{entry['gene']}] {entry['reason']}\n")
+
     print()
     print("=" * 60)
-    print("Module 3 completed")
+    if failed_genes:
+        print(f"Module 3 completed ({len(failed_genes)} protein(s) skipped)")
+    else:
+        print("Module 3 completed")
     print("=" * 60)
     print(f"Timing report saved to {report_path}")
+
+    if not gene_timings:
+        sys.exit("ERROR: every protein failed; nothing completed successfully.")
 
 
 if __name__ == "__main__":

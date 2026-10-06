@@ -93,6 +93,20 @@ process, so nothing from a previous run leaks in). See
 [Installation](../getting-started/installation.md#the-module1-exception-the-gpu-analysis-container)
 for how to shut it down manually.
 
+## Running without Docker (HPC / Slurm)
+
+On a host with no `docker` CLI (e.g. a Slurm + Pyxis job), install the GPU
+stack from `docker-compose.gpu.yaml` into a conda env ahead of time, then
+point module1 at it:
+
+```bash
+export SCDOCK_MODULE1_CONDA_ENV=<env name>
+```
+
+`run_module1.py` then skips docker compose entirely and runs `scDock2_gpu.py`
+with `conda run -n <env name>`, using host paths as-is. Everything else —
+inputs, outputs, and the host-side rebuild described above — stays the same.
+
 ## Config reference
 
 See the [Configuration Reference](../configuration.md#module1) for the full

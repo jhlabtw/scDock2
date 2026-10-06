@@ -23,6 +23,18 @@ set that container up by hand:
      --keep-container is passed (e.g. you're about to run module3 again soon and want
      to skip paying its model-load time twice). This runs even if run_m3.py fails.
 
+Set SCDOCK_MODULE3_EXTERNAL_NIM to skip all of Docker's part (steps 1, 2 and 5) --
+for hosts with no Docker (e.g. a Slurm/Pyxis job) where a DiffDock NIM instance is
+already running externally, started some other way (e.g. its own Pyxis/Slurm job).
+The external NIM is reached at SCDOCK_DIFFDOCK_NIM_BASE_URL (default
+http://localhost:8000), used for both the readiness check here and run_m3.py's DiffDock
+requests -- point it at another port when 8000 may collide with another user's service
+on a shared node.
+
+Only change SCDOCK_DIFFDOCK_NIM_BASE_URL together with SCDOCK_MODULE3_EXTERNAL_NIM: in
+Docker mode this wrapper always publishes its own container on port 8000, so a different
+URL would make step 3 poll the wrong address until READY_TIMEOUT_S expires.
+
 PROJECT_FOLDER/DRUG_FOLDER come from --config by default; --project/--drug-folder
 override them on the command line. See m3main_script/run_m3.py --help (or
 m3main_script/prepare.txt) for what they need to contain: PROJECT_FOLDER/
@@ -61,12 +73,21 @@ CONTAINER_NAME = "diffdock-nim"
 # treated the same as unset, so a leftover/copy-pasted placeholder doesn't silently
 # shadow the NGC_API_KEY environment variable fallback (see main()).
 NGC_API_KEY_PLACEHOLDER = "<Your API Key>"
-HOST_PORT = 8000  # must stay 8000: diffdock_nim_runner.py (called by run_m3.py) hits http://localhost:8000 and has no override wired through run_m3.py.
+HOST_PORT = 8000
 GPU_DEVICE = "0"
 SHM_SIZE = "2G"
-READY_URL = f"http://localhost:{HOST_PORT}/v1/health/ready"
+# Read the same env var as run_m3.py so health check and DiffDock requests
+# both target the same NIM instance (e.g. port 8010 on a shared Slurm node).
+_DIFFDOCK_NIM_BASE_URL = os.environ.get("SCDOCK_DIFFDOCK_NIM_BASE_URL", f"http://localhost:{HOST_PORT}")
+READY_URL = f"{_DIFFDOCK_NIM_BASE_URL}/v1/health/ready"
 READY_TIMEOUT_S = 30 * 60
 READY_POLL_S = 10
+
+# When set (any non-empty value), module3 assumes a DiffDock NIM instance is already
+# running externally -- e.g. its own Pyxis/Slurm job on this same node -- and skips
+# docker_login/start_diffdock_nim/stop_diffdock_nim entirely. Only wait_for_ready() and
+# run_m3() still run. See the module docstring for the same-node requirement this implies.
+EXTERNAL_NIM = os.environ.get("SCDOCK_MODULE3_EXTERNAL_NIM")
 
 
 def _run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
@@ -235,29 +256,35 @@ def main() -> None:
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
 
-    if shutil.which("docker") is None:
-        logger.error("module3 needs the `docker` CLI on PATH to run the DiffDock NIM container.")
+    if EXTERNAL_NIM is None and shutil.which("docker") is None:
+        logger.error(
+            "module3 needs the `docker` CLI on PATH to run the DiffDock NIM container. "
+            "Set SCDOCK_MODULE3_EXTERNAL_NIM if a DiffDock NIM instance is already "
+            "running externally (e.g. its own Pyxis/Slurm job on this node)."
+        )
         sys.exit(1)
 
     with open(args.config) as f:
         config: dict = yaml.safe_load(f) or {}
 
-    config_ngc_api_key = config.get("NGC_API_KEY")
-    if config_ngc_api_key == NGC_API_KEY_PLACEHOLDER:
-        logger.warning(
-            "NGC_API_KEY in --config is still the placeholder %r -- treating it as "
-            "unset and falling back to the NGC_API_KEY environment variable instead.",
-            NGC_API_KEY_PLACEHOLDER,
-        )
-        config_ngc_api_key = None
-    ngc_api_key = config_ngc_api_key or os.environ.get("NGC_API_KEY")
-    if not ngc_api_key:
-        logger.error(
-            "No NGC API key: set NGC_API_KEY in --config, or export it as an "
-            "environment variable before running "
-            "(https://org.ngc.nvidia.com/account/api-key)."
-        )
-        sys.exit(1)
+    ngc_api_key = None
+    if EXTERNAL_NIM is None:
+        config_ngc_api_key = config.get("NGC_API_KEY")
+        if config_ngc_api_key == NGC_API_KEY_PLACEHOLDER:
+            logger.warning(
+                "NGC_API_KEY in --config is still the placeholder %r -- treating it as "
+                "unset and falling back to the NGC_API_KEY environment variable instead.",
+                NGC_API_KEY_PLACEHOLDER,
+            )
+            config_ngc_api_key = None
+        ngc_api_key = config_ngc_api_key or os.environ.get("NGC_API_KEY")
+        if not ngc_api_key:
+            logger.error(
+                "No NGC API key: set NGC_API_KEY in --config, or export it as an "
+                "environment variable before running "
+                "(https://org.ngc.nvidia.com/account/api-key)."
+            )
+            sys.exit(1)
 
     project_folder = args.project or config.get("PROJECT_FOLDER")
     if not project_folder:
@@ -270,15 +297,21 @@ def main() -> None:
         sys.exit(1)
 
     try:
-        docker_login(ngc_api_key)
-        start_diffdock_nim(ngc_api_key)
+        if EXTERNAL_NIM is None:
+            docker_login(ngc_api_key)
+            start_diffdock_nim(ngc_api_key)
+        else:
+            logger.info(
+                "SCDOCK_MODULE3_EXTERNAL_NIM set; assuming a DiffDock NIM instance is "
+                "already running externally on this node instead of starting one via docker."
+            )
         wait_for_ready()
         run_m3(project_folder, drug_folder)
     except (RuntimeError, subprocess.CalledProcessError) as e:
         logger.error("%s", e)
         sys.exit(1)
     finally:
-        if not args.keep_container:
+        if EXTERNAL_NIM is None and not args.keep_container:
             stop_diffdock_nim()
 
     logger.info("module3 done.")
