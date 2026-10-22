@@ -267,7 +267,7 @@ results are saved in `outputs/Forebrain_M0toM3`, so you don't set the output in
 the configs. To save them somewhere else, change it here. For the files in it,
 see the [Output Layout](../getting-started/quick-start.md#output-layout).
 
-<!-- TODO: run times, expected results and a file-by-file walkthrough of the outputs. For module1 and module3, link to NB_M1+M3 (nb-m1-m3.md#the-outputs-one-by-one) instead of repeating it. -->
+<!-- TODO: run times, expected results and a file-by-file walkthrough of the outputs. For module1 and module3, link to NB_M1+M3 (nb-m1-m3.md#expected-results) instead of repeating it. -->
 
 ## Next
 

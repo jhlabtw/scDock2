@@ -250,17 +250,151 @@ and the drug ranking can all vary slightly. The numbers before and after QC do
 not vary, so they should be exactly the same, and you can use them to check that
 you prepared the data correctly.
 
+Everything is under `outputs/Neuroblastoma_M1andM3/`:
+
+```text
+outputs/Neuroblastoma_M1andM3/
+├── module1_processed.h5ad
+├── module1_processed_hvg.h5ad
+├── module1_processed_gpu_extras/        (all the other module1 files)
+├── module3/                             (all the module3 files)
+├── docking_summary.csv                  (made in Step 5)
+└── pipeline_timing.txt
+```
+
 ### module1
 
-| Item | Result |
-|---|---|
-| Before and after QC | 86,280 to 80,357 cells; 33,868 to 25,130 genes |
-| Clustering | Leiden, resolution 1.0, 50 PCs, 47 clusters |
-| scType cell types | T cell 29,594; Neuroendocrine tumor cell 17,504; NK cell 6,148; Monocyte 4,642; B cell 4,601; Mesenchyme 4,595; Macrophage 4,310; Endothelial cell 3,317; Unknown 3,057; Fibroblast 1,494; Schwann cell 646; Plasmacytoid dendritic cell 437; Neuron 12 |
-| LIANA | Low vs High, using 77,733 cells (sample NB23 is Intermediate, so it is left out) and 12 cell types |
-| Candidate proteins | The top 20 pairs, with duplicates removed, are 6 ligand-receptor pairs and 11 proteins |
+module1 writes two `.h5ad` files and a folder, `module1_processed_gpu_extras/`,
+with everything else. The files below are listed in the order the analysis
+runs.
 
-The 6 ligand-receptor pairs in `top20_LR_multiGroup.csv`, all stronger in High:
+#### The processed data
+
+The two `.h5ad` files hold the same clusters, cell types and UMAP. They differ
+in what `.X` holds.
+
+- `module1_processed.h5ad` (about 0.8 GB): `.X` is the raw counts of all genes.
+  `.obs` has `cell_type`, `leiden`, `risk` and the other columns. This is the
+  file module2 reads.
+- `module1_processed_hvg.h5ad` (about 1.9 GB): log-normalized, highly variable
+  genes only, scaled. PCA and UMAP are already computed.
+
+In `module1_processed_gpu_extras/`:
+
+- `adata_annotated_sctype.h5ad`: the same as `module1_processed_hvg.h5ad`.
+- `adata_raw_counts_full.h5ad`: the raw counts of all genes after QC, before the
+  highly variable genes were selected.
+- `obs_annotated.csv.gz`: one row per cell (80,357 rows). The columns are
+  `sample`, `n_counts`, `n_genes`, `n_genes_by_counts`, `total_counts`,
+  `total_counts_mt`, `pct_counts_mt`, the sample information (`gsm`, `age`,
+  `risk`, `tumor_type`), `leiden`, `cell_type`, and the UMAP coordinates
+  `umap_1` and `umap_2`.
+- `config_resolved.yaml`: the module1 settings that were actually used,
+  including the defaults.
+
+#### Quality control
+
+Before and after QC there are 86,280 and 80,357 cells, and 33,868 and 25,130
+genes.
+
+`qc_violin_preQC.png` shows the genes per cell, the total counts per cell and
+the percentage of mitochondrial counts of each sample before filtering.
+`qc_violin_postQC.png` shows the same after filtering.
+
+:::{figure} ../_static/nb_m1_m3/qc_violin_preQC.png
+:alt: QC metrics per sample before filtering
+:width: 100%
+
+`qc_violin_preQC.png`
+:::
+
+:::{figure} ../_static/nb_m1_m3/qc_violin_postQC.png
+:alt: QC metrics per sample after filtering
+:width: 100%
+
+`qc_violin_postQC.png`
+:::
+
+#### Dimensionality reduction and clustering
+
+module1 uses 50 principal components and Leiden clustering with resolution 1.0,
+which gives 47 clusters.
+
+`ElbowPlot.png` shows the variance of each principal component. The red line is
+the 50 components that were used, and the dashed line is where the scree elbow
+would have picked (PC 7). `ElbowPlot_cumvar.png` shows the cumulative variance:
+the 50 components hold 30.0% of it, and the first 7 hold 19.2%. The `.pdf` files
+with the same names hold the same plots.
+
+:::{figure} ../_static/nb_m1_m3/ElbowPlot.png
+:alt: Elbow plot of the PCA
+:width: 70%
+
+`ElbowPlot.png`
+:::
+
+:::{figure} ../_static/nb_m1_m3/ElbowPlot_cumvar.png
+:alt: Cumulative variance of the PCA
+:width: 70%
+
+`ElbowPlot_cumvar.png`
+:::
+
+`umap_clusters.png` and `umap_samples.png` show the UMAP coloured by cluster and
+by sample.
+
+:::{figure} ../_static/nb_m1_m3/umap_clusters.png
+:alt: UMAP coloured by cluster
+:width: 70%
+
+`umap_clusters.png`
+:::
+
+:::{figure} ../_static/nb_m1_m3/umap_samples.png
+:alt: UMAP coloured by sample
+:width: 70%
+
+`umap_samples.png`
+:::
+
+#### Cell type annotation
+
+- `markers.csv`: the marker genes of each cluster, one row per gene and
+  cluster. The columns are `group` (the cluster), `names` (the gene), `scores`,
+  `logfoldchanges`, `pvals`, `pvals_adj`, `pct_nz_group`, `pct_nz_reference` and
+  `names_upper`.
+- `sctype_scores.csv`: the scType score of every cluster for every candidate
+  cell type (columns `cluster`, `cellName`, `score`). The highest score gives
+  the label.
+
+scType found 13 cell types: T cell 29,594; Neuroendocrine tumor cell 17,504; NK
+cell 6,148; Monocyte 4,642; B cell 4,601; Mesenchyme 4,595; Macrophage 4,310;
+Endothelial cell 3,317; Unknown 3,057; Fibroblast 1,494; Schwann cell 646;
+Plasmacytoid dendritic cell 437; Neuron 12.
+
+:::{figure} ../_static/nb_m1_m3/umap_celltype_sctype.png
+:alt: UMAP coloured by cell type
+:width: 90%
+
+`umap_celltype_sctype.png`: the UMAP coloured by the cell type that scType
+assigned.
+:::
+
+#### Cell-cell communication
+
+LIANA compares Low with High, using 77,733 cells and 12 cell types. Sample NB23
+is Intermediate, so it is left out.
+
+- `liana_res_Low.csv`, `liana_res_High.csv`: the LIANA results of each group,
+  one row per ligand-receptor pair between two cell types. `magnitude_rank` and
+  `specificity_rank` are LIANA's rank scores, where a smaller value is
+  stronger.
+- `multiGroup_significant_LR.csv`: the comparison of Low and High. It has the
+  rank scores of both groups, `mag_diff` (the difference between them) and
+  `higher_group` (the group where the pair is stronger).
+- `top20_LR_multiGroup.csv`: the top-ranked pairs, with a `rank` column. The
+  top 20 pairs, with duplicates removed, are these 6 ligand-receptor pairs, all
+  stronger in High:
 
 | Source to target | Ligand to receptor |
 |---|---|
@@ -271,11 +405,60 @@ The 6 ligand-receptor pairs in `top20_LR_multiGroup.csv`, all stronger in High:
 | Endothelial cell to Schwann cell | APP to CD74 |
 | NK cell to NK cell | HLA-B to KLRD1 |
 
-`docking_protein_list.txt`, which is the input of module3:
+`Circle_plot_Low.png` and `Circle_plot_High.png` show which cell types signal to
+which, for each group. Each line is the number of significant interactions
+(`magnitude_rank` < 0.05) from one cell type to another.
+
+:::{figure} ../_static/nb_m1_m3/Circle_plot_Low.png
+:alt: Cell-cell communication network of the Low group
+:width: 80%
+
+`Circle_plot_Low.png`
+:::
+
+:::{figure} ../_static/nb_m1_m3/Circle_plot_High.png
+:alt: Cell-cell communication network of the High group
+:width: 80%
+
+`Circle_plot_High.png`
+:::
+
+`Bubble_comparison_LowvsHigh_all.png` and `Bubble_comparison_LowvsHigh_top20.png`
+are bubble plots of the Low vs High comparison, for all pairs and for the top
+20. They are very wide, so they are too small to read on this page. Click a
+plot to open its PDF, where you can zoom in.
+
+:::{figure} ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_top20.png
+:alt: Bubble plot of the top 20 differential pairs
+:width: 100%
+:target: ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_top20.pdf
+
+`Bubble_comparison_LowvsHigh_top20.png`
+:::
+
+:::{figure} ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_all.png
+:alt: Bubble plot of all differential pairs
+:width: 100%
+:target: ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_all.pdf
+
+`Bubble_comparison_LowvsHigh_all.png`
+:::
+
+#### The proteins for module3
+
+- `docking_protein_list.csv`: the 11 proteins for module3. The columns are
+  `protein`, `role` (`ligand`, `receptor` or `both`), `n_lr_pairs` and
+  `lr_pairs`.
+- `docking_protein_list.txt`: the same proteins, one gene name per line. This is
+  the input of module3:
 
 ```text
 KLRD1, APP, B2M, CD44, CD74, HLA-B, ITGB8, LGALS1, PTPRC, TGFB1, VIM
 ```
+
+#### Timing
+
+- `gpu_step_timing.json`, `pipeline_timing.json`: how long each step took.
 
 ### module3
 
@@ -286,17 +469,77 @@ Every protein goes through the same steps:
    Sitagliptin (CID 4369359) failed for every protein, and it is recorded in
    `dropout.csv`. So 42 drugs were ranked.
 3. The top 20% by DiffDock confidence are kept, which is 9 of the 42, and
-   written to `top20_rank1/`.
+   written to `top20_rank1/`. The name means the top 20%, not the top 20 drugs.
 4. Those 9 poses are refined with Uni-Dock around the DiffDock pose, which
    gives a binding affinity in kcal/mol.
 
-`top20_rank1` means the top 20%, not the top 20 drugs.
+The files are in `outputs/Neuroblastoma_M1andM3/module3/`. The tree shows
+protein `APP` as an example. The folders of the other 10 proteins have the same
+structure.
 
-The results to look at are:
+```text
+module3/
+├── protein_list.txt
+├── protein/
+│   ├── download_summary.csv
+│   └── APP/
+│       ├── P05067.pdb
+│       └── info.json
+├── diffdock_results/
+│   └── APP/
+│       ├── run.log
+│       ├── batch/
+│       │   ├── batch_000001.json
+│       │   └── batch_000002.json
+│       └── top20_rank1/
+│           ├── selected_ligands.csv
+│           ├── dropout.csv
+│           ├── ligand_index.txt
+│           └── sdf/
+│               └── <CID>_rank1.sdf
+├── unidock_results/
+│   └── APP/
+│       ├── receptor/
+│       │   └── P05067.pdbqt
+│       ├── prepared/
+│       │   └── <CID>_rank1.sdf
+│       ├── paired_grids/
+│       │   └── <CID>_rank1_grid.json
+│       ├── paired_batch.json
+│       └── local_refined/
+│           ├── <CID>_rank1_out.sdf
+│           └── <CID>_rank1_score.txt
+└── module3_timing.txt
+```
 
-- The DiffDock ranking: `diffdock_results/<GENE>/top20_rank1/selected_ligands.csv`
-- The Uni-Dock affinity: `unidock_results/<GENE>/local_refined/<CID>_rank1_score.txt`
-- The final pose: `unidock_results/<GENE>/local_refined/<CID>_rank1_out.sdf`
+- `protein_list.txt`: copied from `docking_protein_list.txt`.
+- `protein/download_summary.csv`: the UniProt ID and the source of the structure
+  of each protein.
+- `protein/<GENE>/`: the AlphaFold structure (for example `P05067.pdb`,
+  AF-P05067-F1) and `info.json` with the UniProt ID, the structure source and
+  the download link.
+- `diffdock_results/<GENE>/run.log`: DiffDock's log for this protein.
+- `diffdock_results/<GENE>/batch/`: DiffDock's raw output, one file per batch of
+  30 drugs (`batch_000001.json` has drugs 1 to 30, `batch_000002.json` has
+  drugs 31 to 43).
+- `diffdock_results/<GENE>/top20_rank1/`: the drugs that were kept.
+  `selected_ligands.csv` ranks them by confidence, `dropout.csv` lists the drugs
+  where DiffDock failed, `ligand_index.txt` lists the selected ligands, and
+  `sdf/` has their poses (9 files).
+- `unidock_results/<GENE>/receptor/`: the receptor converted for Uni-Dock
+  (`.pdbqt`).
+- `unidock_results/<GENE>/prepared/`: the 9 ligands prepared as the input of
+  Uni-Dock.
+- `unidock_results/<GENE>/paired_grids/`: the search box of each ligand,
+  centred on its DiffDock pose.
+- `unidock_results/<GENE>/paired_batch.json`: the list that pairs each ligand
+  with its search box for Uni-Dock.
+- `unidock_results/<GENE>/local_refined/`: the final results.
+  `<CID>_rank1_out.sdf` is the refined pose and `<CID>_rank1_score.txt` is the
+  affinity (kcal/mol).
+- `module3_timing.txt`: how long each step took for each protein.
+
+To collect the results into one ranked table of the drugs, see Step 5.
 
 ## Step 5: Make a drug ranking table
 
@@ -392,144 +635,6 @@ The reference run gives 99 rows (11 proteins x 9 drugs). The top 10:
 | CD44 | Diazepam | -6.34 |
 | CD74 | Diazepam | -6.31 |
 | TGFB1 | Salbutamol | -6.30 |
-
-## The outputs, one by one
-
-Everything is under `outputs/Neuroblastoma_M1andM3/`. The tree below shows
-protein `APP` as an example. The folders of the other 10 proteins have the same
-structure.
-
-```text
-outputs/Neuroblastoma_M1andM3/
-├── module1_processed.h5ad
-├── module1_processed_hvg.h5ad
-├── module1_processed_gpu_extras/
-│   └── ...                                  (see the module1 table below)
-├── module3/
-│   ├── protein_list.txt
-│   ├── protein/
-│   │   ├── download_summary.csv
-│   │   └── APP/
-│   │       ├── P05067.pdb
-│   │       └── info.json
-│   ├── diffdock_results/
-│   │   └── APP/
-│   │       ├── run.log
-│   │       ├── batch/
-│   │       │   ├── batch_000001.json
-│   │       │   └── batch_000002.json
-│   │       └── top20_rank1/
-│   │           ├── selected_ligands.csv
-│   │           ├── dropout.csv
-│   │           ├── ligand_index.txt
-│   │           └── sdf/
-│   │               └── <CID>_rank1.sdf
-│   ├── unidock_results/
-│   │   └── APP/
-│   │       ├── receptor/
-│   │       │   └── P05067.pdbqt
-│   │       ├── prepared/
-│   │       │   └── <CID>_rank1.sdf
-│   │       ├── paired_grids/
-│   │       │   └── <CID>_rank1_grid.json
-│   │       ├── paired_batch.json
-│   │       └── local_refined/
-│   │           ├── <CID>_rank1_out.sdf
-│   │           └── <CID>_rank1_score.txt
-│   └── module3_timing.txt
-├── docking_summary.csv
-└── pipeline_timing.txt
-```
-
-### module1
-
-The two `.h5ad` files are the processed scRNA-seq data. They hold the same
-clusters, cell types and UMAP, and differ in what `.X` holds.
-
-| File | What it is |
-|---|---|
-| `module1_processed.h5ad` | About 0.8 GB. `.X` is the raw counts of all genes. `.obs` has `cell_type`, `leiden`, `risk` and the other columns. |
-| `module1_processed_hvg.h5ad` | About 1.9 GB. Log-normalized, highly variable genes only, scaled. PCA and UMAP are already computed. |
-
-Everything else is in `module1_processed_gpu_extras/`:
-
-| File | What it is |
-|---|---|
-| `config_resolved.yaml` | The module1 settings that were actually used, including the defaults. |
-| `adata_annotated_sctype.h5ad` | The same as `module1_processed_hvg.h5ad`. |
-| `adata_raw_counts_full.h5ad` | The raw counts of all genes after QC, before the highly variable genes were selected. |
-| `obs_annotated.csv.gz` | One row per cell (80,357 rows). The columns are `sample`, `n_counts`, `n_genes`, `n_genes_by_counts`, `total_counts`, `total_counts_mt`, `pct_counts_mt`, the sample information (`gsm`, `age`, `risk`, `tumor_type`), `leiden`, `cell_type`, and the UMAP coordinates `umap_1` and `umap_2`. |
-| `qc_violin_preQC.png`, `qc_violin_postQC.png` | The QC metrics of each sample before and after filtering. |
-| `ElbowPlot.{pdf,png}`, `ElbowPlot_cumvar.{pdf,png}` | The variance explained by each principal component, and the number of components used. |
-| `umap_clusters.png`, `umap_samples.png`, `umap_celltype_sctype.png` | The UMAP coloured by cluster, by sample and by cell type. |
-| `markers.csv` | The marker genes of each cluster, one row per gene and cluster. The columns are `group` (the cluster), `names` (the gene), `scores`, `logfoldchanges`, `pvals`, `pvals_adj`, `pct_nz_group`, `pct_nz_reference` and `names_upper`. |
-| `sctype_scores.csv` | The scType score of every cluster for every candidate cell type (columns `cluster`, `cellName`, `score`). The highest score gives the label. |
-| `liana_res_Low.csv`, `liana_res_High.csv` | The LIANA results of each group, one row per ligand-receptor pair between two cell types. `magnitude_rank` and `specificity_rank` are LIANA's rank scores, where a smaller value is stronger. |
-| `multiGroup_significant_LR.csv` | The comparison of Low and High. It has the rank scores of both groups, `mag_diff` (the difference between them) and `higher_group` (the group where the pair is stronger). |
-| `top20_LR_multiGroup.csv` | The 6 top-ranked pairs, with a `rank` column. |
-| `Bubble_comparison_LowvsHigh_all.{pdf,png}`, `Bubble_comparison_LowvsHigh_top20.{pdf,png}` | Bubble plots of the Low vs High comparison, for all pairs and for the top 20. |
-| `Circle_plot_Low.{pdf,png}`, `Circle_plot_High.{pdf,png}` | Circle plots of which cell types signal to which, for each group. |
-| `docking_protein_list.csv` | The 11 proteins for module3. The columns are `protein`, `role` (`ligand`, `receptor` or `both`), `n_lr_pairs` and `lr_pairs`. |
-| `docking_protein_list.txt` | The same proteins, one gene name per line. |
-| `gpu_step_timing.json`, `pipeline_timing.json` | How long each step took. |
-
-#### Some of the figures
-
-These are from the reference run.
-
-:::{figure} ../_static/nb_m1_m3/qc_violin_postQC.png
-:alt: QC metrics per sample after filtering
-:width: 100%
-
-`qc_violin_postQC.png`: genes per cell, total counts per cell and the
-percentage of mitochondrial counts, for each sample after QC.
-:::
-
-:::{figure} ../_static/nb_m1_m3/ElbowPlot.png
-:alt: Elbow plot of the PCA
-:width: 70%
-
-`ElbowPlot.png`: the variance of each principal component. The red line is
-the 50 components that were used. The dashed line is where the scree elbow
-would have picked (PC 7).
-:::
-
-:::{figure} ../_static/nb_m1_m3/umap_celltype_sctype.png
-:alt: UMAP coloured by cell type
-:width: 90%
-
-`umap_celltype_sctype.png`: the UMAP coloured by the cell type that scType
-assigned.
-:::
-
-:::{figure} ../_static/nb_m1_m3/Circle_plot_High.png
-:alt: Cell-cell communication network of the High group
-:width: 80%
-
-`Circle_plot_High.png`: the cell-cell communication network of the High
-group. Each line is the number of significant interactions
-(`magnitude_rank` < 0.05) from one cell type to another.
-:::
-
-The bubble plots are very wide, so they are too small to read on this page.
-Open the PDF files to see them.
-
-### module3
-
-| Path | What it is |
-|---|---|
-| `module3/protein_list.txt` | Copied from `docking_protein_list.txt`. |
-| `protein/download_summary.csv` | The UniProt ID and the source of the structure of each protein. |
-| `protein/<GENE>/` | The AlphaFold structure (for example `P05067.pdb`, AF-P05067-F1) and `info.json` with the UniProt ID, the structure source and the download link. |
-| `diffdock_results/<GENE>/run.log` | DiffDock's log for this protein. |
-| `diffdock_results/<GENE>/batch/` | DiffDock's raw output, one file per batch of 30 drugs (`batch_000001.json` has drugs 1 to 30, `batch_000002.json` has drugs 31 to 43). |
-| `diffdock_results/<GENE>/top20_rank1/` | The drugs that were kept. `selected_ligands.csv` ranks them by confidence, `dropout.csv` lists the drugs where DiffDock failed, `ligand_index.txt` lists the selected ligands, and `sdf/` has their poses (9 files). |
-| `unidock_results/<GENE>/receptor/` | The receptor converted for Uni-Dock (`.pdbqt`). |
-| `unidock_results/<GENE>/prepared/` | The 9 ligands prepared as the input of Uni-Dock. |
-| `unidock_results/<GENE>/paired_grids/` | The search box of each ligand, centred on its DiffDock pose. |
-| `unidock_results/<GENE>/paired_batch.json` | The list that pairs each ligand with its search box for Uni-Dock. |
-| `unidock_results/<GENE>/local_refined/` | The final results: `<CID>_rank1_out.sdf` is the refined pose and `<CID>_rank1_score.txt` is the affinity (kcal/mol). |
-| `module3/module3_timing.txt` | How long each step took for each protein. |
 
 ## Change the config for your own data
 

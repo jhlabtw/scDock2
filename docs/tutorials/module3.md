@@ -114,7 +114,7 @@ The file names in `local_refined/` use the PubChem CID of the drug. module3
 doesn't collect the scores into one table. To get a ranked table of the drugs,
 see [Step 5](nb-m1-m3.md#step-5-make-a-drug-ranking-table) of the NB_M1+M3
 example, and for every file in more detail, see its
-[outputs section](nb-m1-m3.md#the-outputs-one-by-one).
+[outputs section](nb-m1-m3.md#expected-results).
 
 For where the project folder sits in a full pipeline run, see the
 [Output Layout](../getting-started/quick-start.md#output-layout).
