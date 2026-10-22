@@ -636,37 +636,6 @@ The reference run gives 99 rows (11 proteins x 9 drugs). The top 10:
 | CD74 | Diazepam | -6.31 |
 | TGFB1 | Salbutamol | -6.30 |
 
-## Change the config for your own data
-
-To run your own data, edit the copies you made in Step 3 (or make new copies)
-and pass them to `--module1_config` and `--module3_config` in Step 4. The
-settings you will most likely change are:
-
-**module1**
-
-| Setting | What to change |
-|---|---|
-| `Load_QC_input_files` and `Load_QC_input_type` | Point to your data and choose the format (`h5ad`, `10x`, `multi10x`, `h5` or `txt`). See [What you need](module1.md#what-you-need). |
-| `Load_QC_metadata_file` | A CSV with your sample information. Its first column is the sample name, and the other columns, for example `risk`, are added to every cell of that sample. Leave it `null` if you have none. |
-| `Load_QC_species` | `human` or `mouse`. |
-| `Markers_Annotation_tissue_type` | The tissue for cell-type annotation. It has to match a `tissueType` in the marker database, or one you add yourself. See [Use your own database](module1.md#use-your-own-database). |
-| `Run_LIANA_resource` | `consensus` for human, `mouseconsensus` for mouse. It has to match `Load_QC_species`. |
-| `Run_LIANA_group_key` and `Run_LIANA_groups` | The metadata column with your conditions, and the two values to compare, for example `risk` and `["Low", "High"]`. To skip the comparison and run LIANA over all cells, set `Run_LIANA_multigroup` to `false`. |
-| `Run_LIANA_comparison_type` | `directional` keeps only the pairs that are stronger in the second group. `absolute` keeps both directions. |
-| `Run_LIANA_multigroup_top_n` | How many top pairs to keep. This also decides how many proteins go to module3. |
-| `Load_QC_min_features`, `Load_QC_min_cells`, `Load_QC_max_mito` | The QC thresholds. |
-| `DR_Cluster_resolution`, `DR_Cluster_dims` | Clustering resolution and the number of principal components. |
-
-**module3**
-
-| Setting | What to change |
-|---|---|
-| `DRUG_FOLDER` | The folder of your drugs, one `.sdf` file per drug. |
-| `NGC_API_KEY` | Leave it empty and export `NGC_API_KEY` instead. |
-| `PROJECT_FOLDER` | Leave it empty when module1 runs in the same command. |
-
-See the [Configuration Reference](../configuration.md) for more settings.
-
 ## Next
 
 To run all four modules, from fastq files to docking, see

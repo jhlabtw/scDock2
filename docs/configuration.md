@@ -51,6 +51,8 @@ raises an error. For human data, use `Load_QC_species: "human"` and
 | `Run_LIANA_resource` | The ligand-receptor resource: `mouseconsensus` for mouse, `consensus` for human. |
 | `Run_LIANA_top_n` | Number of top interactions kept. These also become the proteins written to `docking_protein_list.txt`, so this sets how many proteins module3 docks. Default `20`. |
 | `Run_LIANA_multigroup` / `Run_LIANA_group_key` / `Run_LIANA_groups` | Compare two conditions instead of running over all cells, for example `["Normal", "Tumor"]`. |
+| `Run_LIANA_comparison_type` | How the two conditions are compared. `directional` keeps only the pairs that are stronger in the second group of `Run_LIANA_groups` (swap the two names to keep the other side). `absolute` keeps both directions. The shipped config uses `directional`. |
+| `Run_LIANA_multigroup_top_n` | When you compare two conditions, the number of top pairs kept. It plays the role of `Run_LIANA_top_n` in a comparison, so it also sets how many proteins go to `docking_protein_list.txt` and module3. Default `20`. |
 
 ## module2
 
