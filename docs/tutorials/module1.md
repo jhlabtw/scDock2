@@ -57,10 +57,11 @@ an error. Only module0 produces them from fastq files.
   compare conditions (`Run_LIANA_group_key`, which is `group` by default).
   With an `.h5ad` input, the columns can already be in `.obs`, and
   `Load_QC_sample_key` names the column that identifies the samples.
-- **Docker with the compose plugin, and a GPU.** module1's analysis runs in a
+- **Docker with the compose plugin, and an NVIDIA GPU** (with its driver and
+  the NVIDIA Container Toolkit). module1's analysis runs in a
   container, which `run_module1.py` starts for you. See the
   [Installation](../getting-started/installation.md#the-module1-exception-the-gpu-analysis-container)
-  page. (No Docker? See [Running without Docker](#running-without-docker-hpc--slurm).)
+  page.
 
 ## Step 1: Set the config
 
@@ -235,20 +236,6 @@ For where these sit in a full pipeline run, see the
   the full-gene shape from `adata.raw` and puts the original raw counts back
   into `.X`, because module2 runs its own normalization and can't take
   already-processed values.
-
-## Running without Docker (HPC / Slurm)
-
-On a host with no `docker` CLI (for example a Slurm + Pyxis job), install the
-GPU stack from `docker-compose.gpu.yaml` into a conda env ahead of time, then
-point module1 at it:
-
-```bash
-export SCDOCK_MODULE1_CONDA_ENV=<env name>
-```
-
-`run_module1.py` then skips Docker and runs `scDock2_gpu.py` with
-`conda run -n <env name>`, using the host paths as they are. Inputs, outputs
-and the result files stay the same.
 
 ## Next
 

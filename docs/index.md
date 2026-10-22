@@ -145,6 +145,6 @@ tutorials/module0
 tutorials/module1
 tutorials/module2
 tutorials/module3
-tutorials/example-full-pipeline
-tutorials/example-module1-module3
+tutorials/forebrain-m0-m3
+tutorials/nb-m1-m3
 ```

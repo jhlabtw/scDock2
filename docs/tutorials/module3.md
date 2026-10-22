@@ -28,7 +28,7 @@ and run module3 on its own. See
 - **An NGC API key**, to pull NVIDIA's DiffDock NIM container. See
   [Installation](../getting-started/installation.md#the-ngc-api-key-module3-needs).
 - **Docker and a GPU**, because module3 starts the DiffDock NIM container for
-  you. (No Docker? See [Running without Docker](#running-without-docker-hpc--slurm).)
+  you.
 
 ## Step 1: Set the config
 
@@ -100,13 +100,21 @@ below.
 │   └── failed_downloads.csv
 ├── diffdock_results/
 │   └── <gene>/
-│       ├── batch_000001.json, ...      DiffDock's raw output
+│       ├── run.log
+│       ├── batch/                      DiffDock's raw output (batch_000001.json, ...)
 │       └── top20_rank1/                the ligands that were kept
 ├── unidock_results/
 │   └── <gene>/
-│       └── local_refined/              the refined poses (the final results)
+│       └── local_refined/              the final results: <CID>_rank1_out.sdf (the refined
+│                                       pose) and <CID>_rank1_score.txt (the affinity)
 └── module3_timing.txt
 ```
+
+The file names in `local_refined/` use the PubChem CID of the drug. module3
+doesn't collect the scores into one table. To get a ranked table of the drugs,
+see [Step 5](nb-m1-m3.md#step-5-make-a-drug-ranking-table) of the NB_M1+M3
+example, and for every file in more detail, see its
+[outputs section](nb-m1-m3.md#the-outputs-one-by-one).
 
 For where the project folder sits in a full pipeline run, see the
 [Output Layout](../getting-started/quick-start.md#output-layout).
@@ -154,34 +162,6 @@ list.
 Keep in mind that the same rules apply as for any protein: structures are
 looked up for human genes only, and a TF with no qualifying PDB or AlphaFold
 structure is skipped, with the reason recorded in `module3_timing.txt`.
-
-## Running without Docker (HPC / Slurm)
-
-On a cluster where jobs already run inside a container (for example
-Slurm + Pyxis), there is no `docker` CLI, so `run_module3.py` can't start NIM
-itself. Start a DiffDock NIM instance yourself on the **same node** (for
-example as its own Slurm job), then set these before running module3:
-
-| Variable | Default | Effect |
-|---|---|---|
-| `SCDOCK_MODULE3_EXTERNAL_NIM` | unset | Any non-empty value skips `docker login`, starting NIM, and stopping it afterward. `NGC_API_KEY` is then not required. |
-| `SCDOCK_DIFFDOCK_NIM_BASE_URL` | `http://localhost:8000` | Where the external NIM listens. Use another port when 8000 may be taken by another user on a shared node. |
-| `SCDOCK_M3_PREFETCH` | `0` | `1` runs the next gene's DiffDock while the current gene runs pose selection and Uni-Dock. |
-
-```bash
-export SCDOCK_MODULE3_EXTERNAL_NIM=1
-export SCDOCK_DIFFDOCK_NIM_BASE_URL=http://localhost:8010
-python scripts/module3/run_module3.py --config configs/module3_config.yaml
-```
-
-- Only change `SCDOCK_DIFFDOCK_NIM_BASE_URL` together with
-  `SCDOCK_MODULE3_EXTERNAL_NIM`. In Docker mode the wrapper always starts its
-  own container on port 8000, so a different URL would make it wait for the
-  wrong address until the 30-minute readiness timeout.
-- Leave `SCDOCK_M3_PREFETCH` off on a single GPU. Prefetching only speeds
-  things up when NIM has its own GPU. On one GPU, NIM and Uni-Dock compete for
-  the same card (risking out-of-memory errors), and because genes overlap,
-  per-gene times no longer add up to the total run time.
 
 ## Next
 
