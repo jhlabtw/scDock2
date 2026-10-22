@@ -1,0 +1,8 @@
+{
+  "move_to_GPU": 0.0,
+  "pca": 0.23,
+  "neighbors": 0.2,
+  "leiden_final": 1.23,
+  "umap": 0.27,
+  "move_to_CPU": 0.33
+}

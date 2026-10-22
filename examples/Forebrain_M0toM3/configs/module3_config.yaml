@@ -1,0 +1,7 @@
+# module3 config for the Forebrain_M0toM3 example (see ../README.md).
+# NGC_API_KEY is left blank -- export NGC_API_KEY instead. PROJECT_FOLDER is left blank
+# because module1 runs in the same pipeline and builds it automatically.
+# DRUG_FOLDER is relative to the scDock2 repo root -- run run_pipeline.py from there.
+NGC_API_KEY: ""
+PROJECT_FOLDER: ""
+DRUG_FOLDER: "./data/drugs/sdf43"

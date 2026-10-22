@@ -1,0 +1,17 @@
+{
+  "1_qc": 15.27,
+  "2_norm": 2.16,
+  "3_dr": 4.42,
+  "4_markers": 8.34,
+  "5_annotation": 1.51,
+  "6_liana": 42.53,
+  "total": 74.22,
+  "backend": "gpu(leiden=gpu)",
+  "n_cells": 80357,
+  "n_samples": 19,
+  "n_cells_liana": 77733,
+  "representation": "pca",
+  "n_pcs": 50,
+  "resolution_used": 1.0,
+  "n_clusters": 47
+}
