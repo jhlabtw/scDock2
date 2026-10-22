@@ -8,6 +8,7 @@ author = "scDock2 contributors"
 extensions = [
     "myst_parser",
     "sphinx_rtd_theme",
+    "sphinx_design",
 ]
 
 source_suffix = {
@@ -27,6 +28,8 @@ myst_heading_anchors = 3
 master_doc = "index"
 
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
+
+html_static_path = ["_static"]
 
 html_theme = "sphinx_rtd_theme"
 html_theme_options = {
