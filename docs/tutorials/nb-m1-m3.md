@@ -9,9 +9,6 @@ module1 does QC, clustering and scType annotation, then uses LIANA to compare
 cell-cell communication between high-risk and low-risk tumors, which gives the
 candidate proteins. module3 docks the 43 drugs against those proteins.
 
-The numbers on this page come from one reference run. Yours can
-differ slightly, see [Expected results](#expected-results).
-
 ## The data
 
 | Item | Content |
@@ -48,9 +45,6 @@ which are already in `.gitignore`:
 | Drugs | `data/drugs/sdf43/` |
 | Outputs | `outputs/Neuroblastoma_M1andM3/` |
 
-`data/` is also the folder that the module1 GPU container mounts by default, so
-the data has to be there for the container to read it.
-
 ## Step 1: Download the scRNA-seq data and convert it
 
 GEO provides a single `GSE147766_RAW.tar` file (about 147 MB). It holds one
@@ -58,6 +52,12 @@ GEO provides a single `GSE147766_RAW.tar` file (about 147 MB). It holds one
 cells as columns. module1's `multi10x` format expects one folder per sample,
 each with `barcodes.tsv.gz`, `features.tsv.gz` and `matrix.mtx.gz`, so the files
 have to be converted first.
+
+Save the data inside the repository, as the commands below do (in
+`data/GSE147766/`). module1 runs in a GPU container that can only see files
+inside the repository, so it can't read data from somewhere else, such as your
+Desktop. (To keep the data elsewhere, set the environment variable
+`SCDOCK_DATA` to that folder.)
 
 ```bash
 mkdir -p data/GSE147766/geo_raw
@@ -167,6 +167,10 @@ The last line should be `43/43 downloaded`. It creates:
 | `data/drugs/sdf43/<CAS>.sdf` | One file per drug. This folder is `DRUG_FOLDER` in the module3 config. |
 | `data/drugs/drug_info.csv` | A `cas,cid,name` table. The docking results are named with the PubChem **CID** (for example `1983_rank1.sdf`), so use this table to get back to the drug name. |
 
+You can save the drugs anywhere, not only inside the repository. Unlike the
+module1 data, they are read by module3 directly, not through a container. Just
+set `DRUG_FOLDER` in the module3 config to the folder (Step 3).
+
 To use your own list of drugs, see `examples/drug_dataset/README.md`.
 
 ## Step 3: Copy and edit the configs
@@ -186,17 +190,18 @@ cp examples/Neuroblastoma_M1andM3/config/module3_config.yaml my_configs/NB/
 Open the copies in a text editor. These are the settings for the input, which
 you change if you put the data somewhere else:
 
-| File | Setting | Value in the example | What it is |
+| File | Setting | Value in the example | What to put |
 |---|---|---|---|
-| `module1_config.yaml` | `Load_QC_input_files` | `./data/GSE147766/raw10x` | The folder of your scRNA-seq data. |
-| `module1_config.yaml` | `Load_QC_metadata_file` | `./data/GSE147766/meta_scdock2.csv` | The sample information CSV. |
-| `module3_config.yaml` | `DRUG_FOLDER` | `./data/drugs/sdf43` | The folder of the drugs. |
+| `module1_config.yaml` | `Load_QC_input_files` | `./data/GSE147766/raw10x` | The path to the folder of your scRNA-seq data. |
+| `module1_config.yaml` | `Load_QC_metadata_file` | `./data/GSE147766/meta_scdock2.csv` | The path to the sample information CSV file. |
+| `module3_config.yaml` | `DRUG_FOLDER` | `./data/drugs/sdf43` | The path to the folder of your drugs (`.sdf` files). |
 | `module3_config.yaml` | `NGC_API_KEY` | empty | Leave it empty and export `NGC_API_KEY` instead. |
 
-If you downloaded the data to the places in Step 1 and Step 2, you don't need to
-change any of these. Otherwise, change the three paths. The paths are relative to the repository root. The two module1
-paths have to be inside the repository, or inside the folder that `$SCDOCK_DATA`
-points to, because the GPU container only mounts those two places.
+These values already match where the commands in Step 1 and Step 2 save the
+files, so you can leave them as they are. Change them only if you saved the
+files somewhere else, or if you use your own data. The paths are relative to the
+repository root, and the two module1 paths have to stay inside the repository
+(see Step 1).
 
 You don't set the output in the configs. All the results are saved in the
 `--output_dir` you give to `run_pipeline.py` in Step 4.
@@ -462,16 +467,15 @@ KLRD1, APP, B2M, CD44, CD74, HLA-B, ITGB8, LGALS1, PTPRC, TGFB1, VIM
 
 ### module3
 
-Every protein goes through the same steps:
+Every protein goes through the steps described in
+[What module3 does](module3.md#what-module3-does). In the reference run:
 
-1. The receptor structure is downloaded from AlphaFold (into `protein/<GENE>/`).
-2. All 43 drugs are docked with DiffDock (blind docking). In the reference run,
-   Sitagliptin (CID 4369359) failed for every protein, and it is recorded in
-   `dropout.csv`. So 42 drugs were ranked.
-3. The top 20% by DiffDock confidence are kept, which is 9 of the 42, and
-   written to `top20_rank1/`. The name means the top 20%, not the top 20 drugs.
-4. Those 9 poses are refined with Uni-Dock around the DiffDock pose, which
-   gives a binding affinity in kcal/mol.
+- All the receptor structures are AlphaFold models.
+- Sitagliptin (CID 4369359) failed in DiffDock for every protein and is recorded
+  in `dropout.csv`, so 42 drugs were ranked.
+- The top 20% of the 42 by DiffDock confidence, which is 9 drugs, were kept in
+  `top20_rank1/` and refined with Uni-Dock. The name means the top 20%, not the
+  top 20 drugs.
 
 The files are in `outputs/Neuroblastoma_M1andM3/module3/`. The tree shows
 protein `APP` as an example. The folders of the other 10 proteins have the same

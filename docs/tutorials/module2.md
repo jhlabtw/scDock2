@@ -113,8 +113,24 @@ For where these sit in a full pipeline run, see the
 
 ## Next
 
-module2's `key_TF_table.csv` is a standalone analysis output.
-[Module 3](module3.md) automatically docks only the proteins from module1's
-LIANA output. You can still
-[dock the key TFs](module3.md#docking-key-tfs-from-module2) by preparing them
-as your own protein list and running module3 on its own.
+`key_TF_table.csv` is not passed on to another module automatically. The one
+thing you can do with it next is to dock the key TFs with
+[module3](module3.md), which takes a list of gene symbols. In short:
+
+1. Save the top TFs as `protein_list.txt` in a new folder. The first column of
+   `key_TF_table.csv` is `gene_name`, sorted from the most important TF down, so
+   this takes the top 20:
+
+   ```bash
+   mkdir -p my_tf_project
+   cut -d, -f1 results/module2/04_key_tf_identification/key_TF_table.csv        | tail -n +2 | head -20 > my_tf_project/protein_list.txt
+   ```
+
+2. Set `PROJECT_FOLDER` in `configs/module3_config.yaml` to that folder (and
+   `DRUG_FOLDER` to your drugs), then run module3 on its own.
+
+The steps in full, and why module3 has to be run on its own, are in
+[Docking key TFs from module2](module3.md#docking-key-tfs-from-module2).
+module3 only looks up **human** protein structures, so this works for data run
+with `species: human`. The gene symbols of a mouse run are mouse symbols, which
+module3 can't use.

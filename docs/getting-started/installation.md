@@ -59,7 +59,9 @@ and `motif_path` in `configs/module2_config.yaml`, and set `species` to
 `human` or `mouse` to match. The TF lists are in `./examples/scenic_dataset`
 (`allTFs_hg38.txt` and `allTFs_mm.txt`), or you can download one from
 [SCENICprotocol](https://github.com/aertslab/SCENICprotocol). Download the
-other two from the cisTarget resources, choosing your species:
+other two from the cisTarget resources, choosing your species. For the human
+files with checksum verification, see
+[Forebrain_M0toM3](../tutorials/forebrain-m0-m3.md#step-3-download-the-grn-files-module2).
 
 ::::{tab-set}
 

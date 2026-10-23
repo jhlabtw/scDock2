@@ -192,6 +192,10 @@ The last line should be `43/43 downloaded`. It creates:
 | `data/drugs/sdf43/<CAS>.sdf` | One file per drug. This folder is `DRUG_FOLDER` in the module3 config. |
 | `data/drugs/drug_info.csv` | A `cas,cid,name` table. The docking results are named with the PubChem **CID**, so use this table to get back to the drug name. |
 
+You can save the drugs anywhere, not only inside the repository. module3 reads
+them directly, not through a container. Just set `DRUG_FOLDER` in the module3
+config to the folder (Step 5).
+
 To use your own list of drugs, see `examples/drug_dataset/README.md`.
 
 ## Step 5: Copy and edit the configs
@@ -210,22 +214,24 @@ cp examples/Forebrain_M0toM3/configs/module*_config.yaml my_configs/Forebrain/
 Open the copies in a text editor. These are the settings for the input, which
 you change if you put the data somewhere else:
 
-| File | Setting | Value in the example | What it is |
+| File | Setting | Value in the example | What to put |
 |---|---|---|---|
-| `module0_config.yaml` | `reference.genome_fasta`, `reference.gtf` | `./data/reference/10x_arc_grch38_2020_a_2_0_0/genome.fa`, `.../genes.gtf` | The reference from Step 1. |
-| `module0_config.yaml` | `reference.index_path`, `t2g_path`, `cdna_fa`, `nascent_fa`, `t2c_cdna`, `t2c_nascent` | `./data/reference/10x_arc_grch38_2020_a_2_0_0/...` | Built by `kb ref` on the first run, in the same folder as the reference. |
-| `module0_config.yaml` | `kb_count.samples[].fastqs` | `./data/forebrain/fastq/SRR647090*_S1_L00*_R*_001.fastq.gz` (listed one by one) | The fastq files from Step 2, in the order R1, R2 of each lane. |
-| `module0_config.yaml` | `kb_count.samples[].output_dir` | `./outputs/Forebrain_M0toM3/module0_kb_count/<SRR>` | Where `kb count` writes the intermediate files of each sample. |
-| `module0_config.yaml` | `reference.tmp_dir`, `kb_count.log_dir` | `./outputs/Forebrain_M0toM3/tmp_kb_ref`, `./outputs/Forebrain_M0toM3/logs` | Temporary files and logs. |
-| `module2_config.yaml` | `tf_list_path` | `./data/scenic/allTFs_hg38.txt` | The TF list from Step 3. |
-| `module2_config.yaml` | `feathers_path`, `motif_path` | `./data/scenic/human/...` | The cisTarget files from Step 3. |
-| `module3_config.yaml` | `DRUG_FOLDER` | `./data/drugs/sdf43` | The drugs from Step 4. |
+| `module0_config.yaml` | `reference.genome_fasta`, `reference.gtf` | `./data/reference/10x_arc_grch38_2020_a_2_0_0/genome.fa`, `.../genes.gtf` | The path to the genome FASTA and the GTF file from Step 1. |
+| `module0_config.yaml` | `reference.index_path`, `t2g_path`, `cdna_fa`, `nascent_fa`, `t2c_cdna`, `t2c_nascent` | `./data/reference/10x_arc_grch38_2020_a_2_0_0/...` | The paths of the index files that `kb ref` builds on the first run. Keep them in the same folder as the reference. |
+| `module0_config.yaml` | `kb_count.samples[].fastqs` | `./data/forebrain/fastq/SRR647090*_S1_L00*_R*_001.fastq.gz` (listed one by one) | The paths to the fastq files from Step 2, in the order R1, R2 of each lane. |
+| `module0_config.yaml` | `kb_count.samples[].output_dir` | `./outputs/Forebrain_M0toM3/module0_kb_count/<SRR>` | The path to the folder where `kb count` writes the intermediate files of each sample. |
+| `module0_config.yaml` | `reference.tmp_dir`, `kb_count.log_dir` | `./outputs/Forebrain_M0toM3/tmp_kb_ref`, `./outputs/Forebrain_M0toM3/logs` | The paths to the folders for temporary files and logs. |
+| `module2_config.yaml` | `tf_list_path` | `./data/scenic/allTFs_hg38.txt` | The path to the TF list file from Step 3. |
+| `module2_config.yaml` | `feathers_path`, `motif_path` | `./data/scenic/human/...` | The paths to the cisTarget `.feather` files and the motif `.tbl` file from Step 3. |
+| `module3_config.yaml` | `DRUG_FOLDER` | `./data/drugs/sdf43` | The path to the folder of your drugs (`.sdf` files) from Step 4. |
 | `module3_config.yaml` | `NGC_API_KEY` | empty | Leave it empty and export `NGC_API_KEY` instead. |
 
-If you downloaded the data to the places in Step 1 to 4, you don't need to
-change any of these. Otherwise, change the paths. They are relative to the
-repository root. module1's input is not in this table, because module0's result
-is passed to it automatically.
+These values already match where the commands in Steps 1 to 4 save the files,
+so you can leave them as they are. Change them only if you saved the files
+somewhere else, or if you use your own data.
+
+The paths are relative to the repository root. module1's input is not in this
+table, because module0's result is passed to it automatically.
 
 You don't set the output in the configs. All the results are saved in the
 `--output_dir` you give to `run_pipeline.py` in Step 6. The only files that go

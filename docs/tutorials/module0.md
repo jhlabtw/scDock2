@@ -42,6 +42,9 @@ cp refdata-cellranger-arc-GRCh38-2020-A-2.0.0/genes/genes.gtf.gz 10x_arc_grch38_
 cd 10x_arc_grch38_2020_a_2_0_0/ && gunzip genes.gtf.gz
 ```
 
+For a walkthrough that starts from this download and runs all four modules,
+see [Forebrain_M0toM3](forebrain-m0-m3.md#step-1-download-the-reference-module0).
+
 **Example fastq dataset (SRR6470906 / SRR6470907):** see the download and
 checksum verification script in `examples/toy_dataset/README.md`. You can also
 follow `scripts/module0/run_module0_fresh_machine_test.md`, a step-by-step
