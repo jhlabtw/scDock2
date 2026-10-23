@@ -568,7 +568,7 @@ rows = []
 for gene_dir in sorted(glob.glob(os.path.join(module3_dir, "unidock_results", "*"))):
     gene = os.path.basename(gene_dir)
 
-    # DiffDock rank / confidence of the ligands that were passed on to Uni-Dock
+    # DiffDock confidence of the ligands that were passed on to Uni-Dock
     selected = os.path.join(module3_dir, "diffdock_results", gene, "top20_rank1", "selected_ligands.csv")
     diffdock = {row["ligand_id"]: row for row in csv.DictReader(open(selected))} if os.path.exists(selected) else {}
 
@@ -578,15 +578,10 @@ for gene_dir in sorted(glob.glob(os.path.join(module3_dir, "unidock_results", "*
         values = [float(v) for v in re.findall(r"=\s*(-?[\d.]+)", open(score_file).read())]
         if not values:
             continue
-        drug = drugs.get(cid, {})
-        dd = diffdock.get(cid, {})
         rows.append({
             "gene": gene,
-            "cid": cid,
-            "cas": drug.get("cas", ""),
-            "drug": drug.get("name", ""),
-            "diffdock_rank": dd.get("rank", ""),
-            "diffdock_confidence": dd.get("confidence", ""),
+            "drug": drugs.get(cid, {}).get("name", cid),
+            "diffdock_confidence": diffdock.get(cid, {}).get("confidence", ""),
             "unidock_affinity_kcal_mol": min(values),
         })
 
@@ -616,14 +611,13 @@ Each row of `docking_summary.csv` is one protein and one drug:
 | Column | Meaning |
 |---|---|
 | `gene` | The protein (gene name) |
-| `cid`, `cas`, `drug` | The PubChem CID, the CAS number and the name of the drug |
-| `diffdock_rank` | The rank of this drug for this protein in DiffDock (1 is the highest confidence) |
-| `diffdock_confidence` | DiffDock's confidence in the pose. A higher value (closer to 0 or positive) is more reliable. |
-| `unidock_affinity_kcal_mol` | The binding affinity estimated by Uni-Dock. **The more negative, the stronger the predicted binding.** |
+| `drug` | The name of the drug |
+| `diffdock_confidence` | DiffDock's confidence in the pose. It decided which drugs were passed on to Uni-Dock (the top 20%). A higher value (closer to 0 or positive) is more reliable. |
+| `unidock_affinity_kcal_mol` | The binding affinity estimated by Uni-Dock. **This is the score to rank the drugs by. The more negative, the stronger the predicted binding.** |
 
 The table is sorted by `unidock_affinity_kcal_mol` from low to high. Look first at
-the combinations with a more negative affinity and a high DiffDock rank. These are
-only computational predictions, and they need experimental validation.
+the combinations with a more negative affinity. These are only computational
+predictions, and they need experimental validation.
 
 The reference run gives 99 rows (11 proteins x 9 drugs). The top 10:
 
