@@ -25,7 +25,7 @@ your reference and fastq files (see the
 |---|---|
 | `reference` (`genome_fasta`, `gtf`, `index_path`, ...) | Paths of the reference files for `kb ref`. The index is built once and reused on later runs. |
 | `kb_count.samples` | Your samples. Each entry has a `name`, an `output_dir` and its `fastqs` (R1/R2 pairs, one pair per lane). |
-| `kb_count.technology` | The sequencing technology passed to `kb count`. Default `10xv2`. |
+| `kb_count.technology` | The technology passed to `kb count`. It has to match how your library was made. Default `10xv2`, so change it for other chemistries such as 10x v3. |
 | `kb_count.threads` / `kb_count.memory` | Resources for `kb count`. Defaults `8` threads and `16G`. |
 
 ## module1
@@ -47,7 +47,7 @@ raises an error. For human data, use `Load_QC_species: "human"` and
 | `DR_Cluster_resolution` | Clustering resolution. A higher resolution gives more clusters. Default `1.0`. |
 | `DR_Cluster_clustering_algorithm` | `leiden` or `louvain`. Default `leiden`. |
 | `Run_Integration_run_integration` | Turn on Harmony batch correction. Default `false`. |
-| `Markers_Annotation_tissue_type` | The tissue scType scores against. It must match a `tissueType` in `sctype_marker_db.xlsx`. To use your own markers, see [Use your own database](tutorials/module1.md#use-your-own-database). Default `Kidney`. |
+| `Markers_Annotation_tissue_type` | The tissue scType scores against. It must match a `tissueType` in `sctype_marker_db.xlsx`. To use your own markers, see [Use your own annotation database](tutorials/module1.md#use-your-own-annotation-database). Default `Kidney`. |
 | `Run_LIANA_resource` | The ligand-receptor resource: `mouseconsensus` for mouse, `consensus` for human. |
 | `Run_LIANA_top_n` | Number of top interactions kept. These also become the proteins written to `docking_protein_list.txt`, so this sets how many proteins module3 docks. Default `20`. |
 | `Run_LIANA_multigroup` / `Run_LIANA_group_key` / `Run_LIANA_groups` | Compare two conditions instead of running over all cells, for example `["Normal", "Tumor"]`. |

@@ -117,14 +117,14 @@ done by `scDock2_gpu.py` inside the container, in six stages. The log prints
    best-scoring cell type, and labels clusters scoring too low as "Unknown".
    The database is mainly based on scMayoMap, and you can add your own cell
    types and markers, see
-   [Use your own database](#use-your-own-database).
+   [Use your own annotation database](#use-your-own-annotation-database).
 6. **Cell-cell communication.** Uses LIANA to find significant
    ligand-receptor pairs between cell types, either over all cells or by
    comparing two conditions. The top-ranked pairs give
    `docking_protein_list.txt`, **which is where module3's target proteins
    come from.**
 
-## Use your own database
+## Use your own annotation database
 
 module1 annotates cell types with the scType method, using the marker
 database `scripts/module1/sctype_marker_db.xlsx`. You can add your own tissue,

@@ -11,8 +11,8 @@ can find how to run each one on its own in its tutorial.
 Finish the [Installation](installation.md) first, then prepare whatever the
 modules you plan to run need:
 
-- **module0:** a one-time download of the reference and the example data, see
-  the [Module 0 Tutorial](../tutorials/module0.md#one-time-setup-reference--example-data).
+- **module0:** a one-time download of the reference, see the
+  [Module 0 Tutorial](../tutorials/module0.md#one-time-setup-the-reference).
 - **module1:** Docker with the compose plugin and a GPU, see the
   [Module 1 Tutorial](../tutorials/module1.md).
 - **module2:** the GRN inference files, see

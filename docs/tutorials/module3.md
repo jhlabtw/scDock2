@@ -34,7 +34,9 @@ and run module3 on its own. See
 
 Open `configs/module3_config.yaml` and set `DRUG_FOLDER`, plus `NGC_API_KEY`
 (or export it as an environment variable) and `PROJECT_FOLDER` if module1 is
-not part of the run. See the [Configuration Reference](../configuration.md#module3).
+not part of the run. The `DRUG_FOLDER` and `PROJECT_FOLDER` in the file are
+paths on the author's machine, so replace them. See the
+[Configuration Reference](../configuration.md#module3).
 
 ## Step 2: Run module3
 
@@ -57,6 +59,10 @@ on the command line with `--project` and `--drug-folder`.
    you are about to run module3 again. On a single-GPU machine, leaving the
    container running can cause out-of-memory errors in later GPU work.
 
+The first run takes longer: Docker has to download the DiffDock NIM image, and
+the model then has to load. module3 waits up to 30 minutes for the container to
+be ready, and stops with an error if it isn't.
+
 ## What module3 does
 
 The docking pipeline first downloads a receptor structure for every protein,
@@ -66,8 +72,10 @@ expensive, focused refinement of only the best ones.
 
 1. **Receptor download** (`receptor_download.py`). For each gene symbol in
    `protein_list.txt`, looks it up in UniProt and prefers an experimentally
-   solved PDB structure that covers at least 80% of the protein. If none
-   qualifies, it falls back to an AlphaFold DB predicted model.
+   solved PDB structure in which a single chain covers at least 80% of the
+   protein. If several qualify, it takes the one with the highest coverage, then
+   the best resolution. If none qualifies, it falls back to an AlphaFold DB
+   predicted model.
 2. **Blind docking with DiffDock NIM** (`diffdock_nim_runner.py`). Sends the
    ligands in `DRUG_FOLDER` to DiffDock NIM in batches (30 per batch by
    default), and asks for 10 poses per ligand by default. Batches that were
@@ -85,6 +93,38 @@ Stages 2 to 4 run for one protein after another. A protein that fails (no
 structure found, more than one PDB file, or a failure in stages 2 to 4) is
 **skipped**, and the remaining proteins keep running. module3 only exits with
 an error if every protein fails, or if the receptor download itself fails.
+
+## Use your own drug list
+
+module3 docks every `.sdf` file in `DRUG_FOLDER`, so you can dock any set of
+molecules. There are two ways to get the folder.
+
+**From a list of CAS numbers.** Write a text file with one CAS number per line,
+then download the structures from PubChem with the script in the repository:
+
+```bash
+python examples/drug_dataset/download_sdf.py     --cas my_drugs.txt     --out data/drugs/my_sdf     --info data/drugs/my_drug_info.csv
+```
+
+It writes `<CAS>.sdf` for every drug in `--out`, and a `cas,cid,name` table in
+`--info`. A drug that has no 3D structure in PubChem is printed as `[FAIL]`, and
+the other drugs are still downloaded. Some CAS numbers map to a salt or a
+hydrate that has no 3D structure, and then the script downloads the parent
+compound (the main active ingredient) instead.
+
+**From your own files.** Put one `.sdf` file per molecule in a folder. The file
+names don't matter. If a file holds more than one molecule, only the first one
+is used.
+
+Then set `DRUG_FOLDER` in `configs/module3_config.yaml` to the folder, or pass
+`--drug-folder` on the command line. The folder can be anywhere on your machine,
+not only inside the repository.
+
+The results name each drug by the **first line (the title) of its `.sdf`
+record**, not by the file name. In the files from PubChem the title is the
+PubChem CID, which is why the results are named like `1983_rank1_out.sdf`. Give
+your own molecules a unique title so you can tell the results apart. If a title
+is empty, module3 uses the batch file name and the position instead.
 
 ## Check the results
 
@@ -162,6 +202,21 @@ list.
 Keep in mind that the same rules apply as for any protein: structures are
 looked up for human genes only, and a TF with no qualifying PDB or AlphaFold
 structure is skipped, with the reason recorded in `module3_timing.txt`.
+
+## Things worth knowing
+
+- **The container settings are fixed.** module3 always runs DiffDock NIM on
+  GPU 0 and port 8000, with the image `nvcr.io/nim/mit/diffdock:2.3.0`. There is
+  no setting to change them. On a machine with several GPUs it uses the first
+  one, and if another program is using port 8000, the container can't start.
+- **It docks every folder in `protein/`, not only the genes in
+  `protein_list.txt`.** If you reuse a project folder that was used for other
+  proteins before, those old proteins are docked again. Use a new project
+  folder for each run, or delete the old `protein/` subfolders and their
+  results first.
+- **The run time grows with the number of proteins times the number of drugs.**
+  In [NB_M1+M3](nb-m1-m3.md#step-4-run), 11 proteins and 43 drugs took about 18
+  minutes. A longer drug list takes much longer.
 
 ## Next
 
