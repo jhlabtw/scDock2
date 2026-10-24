@@ -157,7 +157,7 @@ are in `examples/drug_dataset/cas.txt`. This command downloads the 3D structure
 python examples/drug_dataset/download_sdf.py \
     --cas examples/drug_dataset/cas.txt \
     --out data/drugs/sdf43 \
-    --info data/drugs/drug_info.csv
+    --info data/drugs/sdf43/drug_info.csv
 ```
 
 The last line should be `43/43 downloaded`. It creates:
@@ -165,7 +165,7 @@ The last line should be `43/43 downloaded`. It creates:
 | File | What it is |
 |---|---|
 | `data/drugs/sdf43/<CAS>.sdf` | One file per drug. This folder is `DRUG_FOLDER` in the module3 config. |
-| `data/drugs/drug_info.csv` | A `cas,cid,name` table. The docking results are named with the PubChem **CID** (for example `1983_rank1.sdf`), so use this table to get back to the drug name. |
+| `data/drugs/sdf43/drug_info.csv` | A `cas,cid,name` table, saved in the drug folder. The docking results are named with the PubChem **CID** (for example `1983_rank1.sdf`), and module3 reads this table to put the drug names into its ranking tables. |
 
 You can save the drugs anywhere, not only inside the repository. Unlike the
 module1 data, they are read by module3 directly, not through a container. Just
@@ -263,7 +263,6 @@ outputs/Neuroblastoma_M1andM3/
 ├── module1_processed_hvg.h5ad
 ├── module1_processed_gpu_extras/        (all the other module1 files)
 ├── module3/                             (all the module3 files)
-├── docking_summary.csv                  (made in Step 5)
 └── pipeline_timing.txt
 ```
 
@@ -513,6 +512,8 @@ module3/
 │       └── local_refined/
 │           ├── <CID>_rank1_out.sdf
 │           └── <CID>_rank1_score.txt
+├── docking_by_protein/
+│   └── <GENE>.csv
 └── module3_timing.txt
 ```
 
@@ -541,98 +542,25 @@ module3/
 - `unidock_results/<GENE>/local_refined/`: the final results.
   `<CID>_rank1_out.sdf` is the refined pose and `<CID>_rank1_score.txt` is the
   affinity (kcal/mol).
+- `docking_by_protein/<GENE>.csv`: the ranking table of one protein, which is
+  the file to look at. It has one row per drug and two columns, `drug` and
+  `unidock_affinity_kcal_mol`, sorted from low to high. The affinity is the
+  binding affinity estimated by Uni-Dock: the more negative, the stronger the
+  predicted binding, so the drug at the top is the one predicted to bind that
+  protein the strongest. The table has the drugs DiffDock kept for that protein
+  (the top 20%), so the other drugs have no score. These are only computational
+  predictions, and they need experimental validation.
 - `module3_timing.txt`: how long each step took for each protein.
 
-To collect the results into one ranked table of the drugs, see Step 5.
+The reference run gives 11 tables (one for each protein) with 9 drugs each. The
+top of `TGFB1.csv`:
 
-## Step 5: Make a drug ranking table
-
-module3 saves its results in separate files for each protein and each drug, named
-with the CID. This script collects them into one table and adds the drug names:
-
-:::{dropdown} Show the summary script
-```bash
-cat > data/drugs/summarize_docking.py <<'EOF'
-"""Collect module3's per-protein docking results into one table, sorted by Uni-Dock affinity."""
-import csv
-import glob
-import os
-import re
-import sys
-
-module3_dir, drugs_csv, out_csv = sys.argv[1], sys.argv[2], sys.argv[3]
-
-drugs = {row["cid"]: row for row in csv.DictReader(open(drugs_csv))}
-
-rows = []
-for gene_dir in sorted(glob.glob(os.path.join(module3_dir, "unidock_results", "*"))):
-    gene = os.path.basename(gene_dir)
-
-    # DiffDock confidence of the ligands that were passed on to Uni-Dock
-    selected = os.path.join(module3_dir, "diffdock_results", gene, "top20_rank1", "selected_ligands.csv")
-    diffdock = {row["ligand_id"]: row for row in csv.DictReader(open(selected))} if os.path.exists(selected) else {}
-
-    for score_file in sorted(glob.glob(os.path.join(gene_dir, "local_refined", "*_score.txt"))):
-        cid = os.path.basename(score_file).split("_")[0]  # 1983_rank1_score.txt -> 1983
-        # one line per pose: affinity(kcal/mol)[0]=-4.73907 -- keep the best (most negative)
-        values = [float(v) for v in re.findall(r"=\s*(-?[\d.]+)", open(score_file).read())]
-        if not values:
-            continue
-        rows.append({
-            "gene": gene,
-            "drug": drugs.get(cid, {}).get("name", cid),
-            "diffdock_confidence": diffdock.get(cid, {}).get("confidence", ""),
-            "unidock_affinity_kcal_mol": min(values),
-        })
-
-rows.sort(key=lambda r: r["unidock_affinity_kcal_mol"])
-with open(out_csv, "w", newline="") as f:
-    writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-    writer.writeheader()
-    writer.writerows(rows)
-
-print(f"{len(rows)} protein-drug pairs -> {out_csv}")
-print("Top 10 (most negative affinity = strongest predicted binding):")
-for r in rows[:10]:
-    print(f"  {r['gene']:<8} {r['drug']:<22} {r['unidock_affinity_kcal_mol']:>8.2f} kcal/mol")
-EOF
-```
-:::
-
-```bash
-python data/drugs/summarize_docking.py \
-    outputs/Neuroblastoma_M1andM3/module3 \
-    data/drugs/drug_info.csv \
-    outputs/Neuroblastoma_M1andM3/docking_summary.csv
-```
-
-Each row of `docking_summary.csv` is one protein and one drug:
-
-| Column | Meaning |
+| drug | unidock_affinity_kcal_mol |
 |---|---|
-| `gene` | The protein (gene name) |
-| `drug` | The name of the drug |
-| `diffdock_confidence` | DiffDock's confidence in the pose. It decided which drugs were passed on to Uni-Dock (the top 20%). A higher value (closer to 0 or positive) is more reliable. |
-| `unidock_affinity_kcal_mol` | The binding affinity estimated by Uni-Dock. **This is the score to rank the drugs by. The more negative, the stronger the predicted binding.** |
-
-The table is sorted by `unidock_affinity_kcal_mol` from low to high. Look first at
-the combinations with a more negative affinity. These are only computational
-predictions, and they need experimental validation.
-
-The reference run gives 99 rows (11 proteins x 9 drugs). The top 10:
-
-| gene | drug | affinity (kcal/mol) |
-|---|---|---|
-| TGFB1 | Atorvastatin | -7.38 |
-| TGFB1 | Prednisolone | -7.36 |
-| TGFB1 | Citalopram | -7.30 |
-| APP | Sertraline | -7.05 |
-| CD44 | Alprazolam | -7.02 |
-| APP | Propranolol | -6.36 |
-| PTPRC | Hydrochlorothiazide | -6.36 |
-| CD44 | Diazepam | -6.34 |
-| CD74 | Diazepam | -6.31 |
-| TGFB1 | Salbutamol | -6.30 |
+| Atorvastatin | -7.38 |
+| Prednisolone | -7.36 |
+| Citalopram | -7.30 |
+| ... | ... |
 
 ## Next
 

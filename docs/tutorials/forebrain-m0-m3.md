@@ -182,7 +182,7 @@ are in `examples/drug_dataset/cas.txt`. This command downloads the 3D structure
 python examples/drug_dataset/download_sdf.py \
     --cas examples/drug_dataset/cas.txt \
     --out data/drugs/sdf43 \
-    --info data/drugs/drug_info.csv
+    --info data/drugs/sdf43/drug_info.csv
 ```
 
 The last line should be `43/43 downloaded`. It creates:
@@ -190,7 +190,7 @@ The last line should be `43/43 downloaded`. It creates:
 | File | What it is |
 |---|---|
 | `data/drugs/sdf43/<CAS>.sdf` | One file per drug. This folder is `DRUG_FOLDER` in the module3 config. |
-| `data/drugs/drug_info.csv` | A `cas,cid,name` table. The docking results are named with the PubChem **CID**, so use this table to get back to the drug name. |
+| `data/drugs/sdf43/drug_info.csv` | A `cas,cid,name` table, saved in the drug folder. The docking results are named with the PubChem **CID**, and module3 reads this table to put the drug names into its ranking tables. |
 
 You can save the drugs anywhere, not only inside the repository. module3 reads
 them directly, not through a container. Just set `DRUG_FOLDER` in the module3

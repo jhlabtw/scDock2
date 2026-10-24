@@ -27,7 +27,7 @@ myst_heading_anchors = 3
 
 master_doc = "index"
 
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "dev_notes"]
 
 html_static_path = ["_static"]
 

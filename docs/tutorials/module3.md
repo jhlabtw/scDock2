@@ -103,11 +103,14 @@ molecules. There are two ways to get the folder.
 then download the structures from PubChem with the script in the repository:
 
 ```bash
-python examples/drug_dataset/download_sdf.py     --cas my_drugs.txt     --out data/drugs/my_sdf     --info data/drugs/my_drug_info.csv
+python examples/drug_dataset/download_sdf.py \
+    --cas my_drugs.txt \
+    --out data/drugs/my_sdf \
+    --info data/drugs/my_sdf/drug_info.csv
 ```
 
-It writes `<CAS>.sdf` for every drug in `--out`, and a `cas,cid,name` table in
-`--info`. A drug that has no 3D structure in PubChem is printed as `[FAIL]`, and
+It writes `<CAS>.sdf` for every drug in `--out`, and a `cas,cid,name` table
+(`drug_info.csv`) next to them. A drug that has no 3D structure in PubChem is printed as `[FAIL]`, and
 the other drugs are still downloaded. Some CAS numbers map to a salt or a
 hydrate that has no 3D structure, and then the script downloads the parent
 compound (the main active ingredient) instead.
@@ -125,6 +128,16 @@ record**, not by the file name. In the files from PubChem the title is the
 PubChem CID, which is why the results are named like `1983_rank1_out.sdf`. Give
 your own molecules a unique title so you can tell the results apart. If a title
 is empty, module3 uses the batch file name and the position instead.
+
+**Getting the drug names back.** Because the results use the title, not the drug
+name, you need a table that links the two. The `drug_info.csv` that the
+download script writes (columns `cas,cid,name`) is that table, and
+module3 reads it to put the drug names into the ranking tables in
+`docking_by_protein/`. Keep it in the drug folder, next to the `.sdf` files, and
+name it `drug_info.csv`. If you bring your own `.sdf` files, make this file
+yourself. It needs the columns `cid`
+and `name`, where `cid` is the title of each `.sdf`. Without it, the tables show
+the title instead of the drug name.
 
 ## Check the results
 
@@ -145,16 +158,20 @@ below.
 │       └── top20_rank1/                the ligands that were kept
 ├── unidock_results/
 │   └── <gene>/
-│       └── local_refined/              the final results: <CID>_rank1_out.sdf (the refined
-│                                       pose) and <CID>_rank1_score.txt (the affinity)
+│       └── local_refined/              <CID>_rank1_out.sdf (the refined pose) and
+│                                       <CID>_rank1_score.txt (the affinity)
+├── docking_by_protein/
+│   └── <gene>.csv                      the final results: a ranking table of the drugs
+│                                       of each gene (drug, unidock_affinity_kcal_mol)
 └── module3_timing.txt
 ```
 
-The file names in `local_refined/` use the PubChem CID of the drug. module3
-doesn't collect the scores into one table. To get a ranked table of the drugs,
-see [Step 5](nb-m1-m3.md#step-5-make-a-drug-ranking-table) of the NB_M1+M3
-example, and for every file in more detail, see its
-[outputs section](nb-m1-m3.md#expected-results).
+The file names in `local_refined/` use the PubChem CID of the drug. The tables
+in `docking_by_protein/` collect them for you: one `.csv` for each gene, with one
+row per drug and two columns, the drug name and `unidock_affinity_kcal_mol`,
+sorted from the most negative (the strongest predicted binding) to the least.
+For every file in more detail, see the
+[outputs section](nb-m1-m3.md#expected-results) of the NB_M1+M3 example.
 
 For where the project folder sits in a full pipeline run, see the
 [Output Layout](../getting-started/quick-start.md#output-layout).

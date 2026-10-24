@@ -146,8 +146,8 @@ module3/                               ← module3's project folder
                                           module1 is in this run's --module)
   protein/                             ← downloaded receptor structures
   diffdock_results/                    ← DiffDock output per gene
-  unidock_results/                     ← Uni-Dock output per gene; the refined poses and scores
-                                          in <gene>/local_refined/ are the final results
+  unidock_results/                     ← Uni-Dock output per gene (refined poses and scores)
+  docking_by_protein/                  ← the final results: one ranking table (.csv) per gene
   module3_timing.txt
 pipeline_timing.txt
 ```
