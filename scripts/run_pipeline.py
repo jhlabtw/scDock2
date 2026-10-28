@@ -148,7 +148,6 @@ def parse_args() -> argparse.Namespace:
         "script's module docstring).",
     )
     parser.add_argument("--output_dir", required=True, help="Base directory for all outputs (see module docstring).")
-    parser.add_argument("--python", default=sys.executable, help="Python executable to use for each step.")
     parser.add_argument("-v", "--verbose", action="store_true", help="Pass -v/--verbose through to each step.")
     args = parser.parse_args()
 
@@ -231,12 +230,12 @@ def main() -> None:
             step_i += 1
             timings["module0"] = run_step(
                 f"{step_i}/{n_steps} module0",
-                [args.python, RUN_MODULE0, "--config", args.module0_config, "-o", module0_out, *verbose_flag],
+                [sys.executable, RUN_MODULE0, "--config", args.module0_config, "-o", module0_out, *verbose_flag],
             )
 
         if 1 in modules:
             step_i += 1
-            module1_cmd = [args.python, RUN_MODULE1, "-o", module1_out,
+            module1_cmd = [sys.executable, RUN_MODULE1, "-o", module1_out,
                            "--output-hvg", module1_out_hvg, *verbose_flag]
             if 0 in modules:
                 # module0 ran in this same invocation -- wire its output in, as before.
@@ -250,7 +249,7 @@ def main() -> None:
         if 2 in modules:
             step_i += 1
             module2_cmd = [
-                args.python, RUN_MODULE2,
+                sys.executable, RUN_MODULE2,
                 "--config", args.module2_config,
                 "--output_dir", module2_dir,
             ]
@@ -263,7 +262,7 @@ def main() -> None:
 
         if 3 in modules:
             step_i += 1
-            module3_cmd = [args.python, RUN_MODULE3, "--config", args.module3_config, *verbose_flag]
+            module3_cmd = [sys.executable, RUN_MODULE3, "--config", args.module3_config, *verbose_flag]
             if 1 in modules:
                 # module1 ran in this same invocation -- build module3's project folder
                 # from its docking_protein_list.txt (LIANA output) instead of requiring

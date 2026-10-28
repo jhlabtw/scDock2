@@ -114,7 +114,6 @@ python scripts/run_pipeline.py \
 | `--module2_config` | Required if module2 is selected. |
 | `--module3_config` | Required if module3 is selected. It always supplies `NGC_API_KEY` and `DRUG_FOLDER`, and `PROJECT_FOLDER` too unless module1 also runs in the same invocation. |
 | `--output_dir` | Required. The base folder for every module's output. |
-| `--python` | The Python executable used for each step. Defaults to the one running `run_pipeline.py`. |
 | `-v` / `--verbose` | Passed through to each step. |
 
 ## Output layout
@@ -128,38 +127,46 @@ the modules that ran. To see what to expect in each module's results, read
 [Module 3](../tutorials/module3.md#check-the-results).
 
 ```text
-module0_raw.h5ad
-module1_processed.h5ad                 ← read by module2's GRNinference.py/
-                                          KeyTFidentification.py (.X is RAW counts,
-                                          full gene set; .obs carries scType/leiden labels)
-module1_processed_hvg.h5ad             ← read by module2's processDataAddGRN.py
-                                          (.X is log1p/HVG/scaled, with
-                                          PCA/neighbors/UMAP already computed)
-module1_processed_gpu_extras/          ← module1's extra outputs: markers.csv,
-                                          sctype_scores.csv, LIANA tables and figures,
-                                          docking_protein_list.csv/.txt, etc.
-                                          (module3 only reads docking_protein_list.txt from here)
-module2/04_key_tf_identification/key_TF_table.csv   (+ module2's other subfolders)
-module3/                               ← module3's project folder
-  protein_list.txt                     ← copy of module1_processed_gpu_extras/
-                                          docking_protein_list.txt (only created when
-                                          module1 is in this run's --module)
-  protein/                             ← downloaded receptor structures
-  diffdock_results/                    ← DiffDock output per gene
-  unidock_results/                     ← Uni-Dock output per gene (refined poses and scores)
-  docking_by_protein/                  ← the final results: one ranking table (.csv) per gene
-  module3_timing.txt
-pipeline_timing.txt
+<output_dir>/
+├── module0_raw.h5ad               # spliced/unspliced counts
+├── module1_processed.h5ad         # raw counts, full gene set
+├── module1_processed_hvg.h5ad     # log1p, HVG-subset, scaled
+├── module1_processed_gpu_extras/
+│   ├── *.png, ElbowPlot.pdf       # QC and UMAP figures
+│   ├── markers.csv                # marker genes
+│   ├── sctype_scores.csv          # scType annotation scores
+│   ├── liana_results.csv, ...     # LIANA cell-cell communication tables
+│   ├── Bubble_*.pdf, ...          # LIANA figures
+│   └── docking_protein_list.txt   # proteins for module3 (+ .csv)
+├── module2/
+│   ├── 01_grn_inference/          # the GRN from flashSCENIC
+│   ├── 02_process_add_grn/        # the data with the GRN attached
+│   ├── 03_regvelo_analysis/       # RNA velocity, trained model, figures
+│   ├── 04_key_tf_identification/
+│   │   └── key_TF_table.csv       # key transcription factors, ranked
+│   └── pipeline_timing.txt        # module2's own step timings
+├── module3/
+│   ├── protein_list.txt           # copy of docking_protein_list.txt
+│   ├── protein/                   # receptor structures
+│   ├── diffdock_results/          # DiffDock output per gene
+│   ├── unidock_results/           # Uni-Dock poses and scores per gene
+│   ├── docking_by_protein/        # final ranking table (.csv) per gene
+│   └── module3_timing.txt
+└── pipeline_timing.txt
 ```
 
 - `module1_processed.h5ad` and `module1_processed_hvg.h5ad` carry the *same*
   clustering/annotation/UMAP in `.obs`/`.obsm`. They only differ in what `.X`
-  (and the gene set) holds. See the
+  (and the gene set) holds: module2's `GRNinference.py` and
+  `KeyTFidentification.py` read the raw-count file, and `processDataAddGRN.py`
+  reads the HVG file, which already has PCA/neighbors/UMAP computed. See the
   [Module 1 Tutorial](../tutorials/module1.md#check-the-results)
   for why.
 - module3's `protein_list.txt` is a **copy**, so the original
   `docking_protein_list.txt` stays in `module1_processed_gpu_extras/` and you
-  can always check which proteins were selected for docking.
+  can always check which proteins were selected for docking. It is only
+  created when module1 is in this run's `--module`. module3 reads nothing
+  else from `module1_processed_gpu_extras/`.
 - module2's `key_TF_table.csv` is a separate ranking of GRN transcription
   factors. module3 does **not** use it automatically; module3's target list
   always comes from module1's LIANA output (see [About scDock2](../index.md)),

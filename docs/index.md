@@ -26,20 +26,24 @@ be run on its own, or chained in one command with `run_pipeline.py`:
   It does quantification only, with no QC or clustering. See the
   [Module 0 Tutorial](tutorials/module0.md).
 - **module1 — scRNA-seq analysis.** Runs QC, normalization, PCA and Leiden
-  clustering, then scType cell-type annotation, then LIANA cell-cell
-  communication analysis, all on the GPU with rapids-singlecell. The
+  clustering, then [scType](https://sctype.app) cell-type annotation, then
+  [LIANA](https://github.com/saezlab/liana) cell-cell communication
+  analysis, all on the GPU with
+  [rapids-singlecell](https://rapids-singlecell.scverse.org/en/latest/). The
   candidate docking targets come from the LIANA output. See the
   [Module 1 Tutorial](tutorials/module1.md).
 - **module2 — RNA velocity and GRN.** Infers a gene regulatory network
-  (GRN) with flashSCENIC, trains RegVelo for GRN-informed RNA velocity, and
+  (GRN) with [flashSCENIC](https://github.com/haozhu233/flashscenic), trains RegVelo for GRN-informed RNA velocity, and
   ranks the GRN's transcription factors to identify key TFs
   (`key_TF_table.csv`). It uses module1's clustering result and needs the
   spliced/unspliced layer from module0. See the
   [Module 2 Tutorial](tutorials/module2.md).
 - **module3 — molecular docking.** For each candidate protein from
   module1's LIANA output, downloads a receptor structure, runs a coarse
-  GPU-batched blind docking screen with NVIDIA DiffDock NIM, keeps the top
-  poses, and refines them locally with Uni-Dock on the GPU to produce a
+  GPU-batched blind docking screen with
+  [NVIDIA DiffDock NIM](https://docs.nvidia.com/nim/bionemo/diffdock/latest/),
+  keeps the top poses, and refines them locally with
+  [Uni-Dock](https://github.com/dptech-corp/Uni-Dock) on the GPU to produce a
   ranked list of drug candidates. module3 automatically takes its proteins
   only from module1's results. To dock the key transcription factors from
   module2 instead, you prepare them as a protein list yourself and run

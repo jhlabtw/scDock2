@@ -9,6 +9,16 @@ git clone https://github.com/jhlabtw/scDock2.git
 cd scDock2
 ```
 
+scDock2 uses two environments:
+
+- **The `scdock2` conda env.** You install it below. It runs module0, module2,
+  module3 and every `run_*.py` wrapper, including `run_module1.py`.
+- **module1's GPU container.** You don't install anything for it:
+  `run_module1.py` pulls and starts it for you. You only need to prepare the
+  host, see [Host requirements for module1](#host-requirements-for-module1).
+  It is separate because module1's RAPIDS packages (rapids-singlecell, cuML,
+  cuGraph) only ship as a container and conflict with module2's pins.
+
 ## Main environment (module0 / module1 wrapper / module2 / module3)
 
 ```bash
@@ -16,17 +26,12 @@ conda env create -f environment.yml
 conda activate scdock2
 ```
 
-This is the only supported way to install this environment. Every package
-version in it is pinned to a combination that has been verified to work, because
-regvelo, scvi-tools and torch constrain each other tightly and loosening one
-pin can make the whole set unresolvable (see the comments inside the file).
+## Host requirements for module1
 
-## The module1 exception: the GPU analysis container
-
-module1's analysis runs in a separate environment (see
-[GPU_ENVIRONMENT.md](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/GPU_ENVIRONMENT.md)),
-because its RAPIDS packages conflict with module2's pins. Besides the conda
-env above, the host needs:
+There is nothing to install in the conda env for module1's GPU container
+(details in
+[GPU_ENVIRONMENT.md](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/GPU_ENVIRONMENT.md)).
+The host just needs:
 
 - `docker` with the compose plugin.
 - An NVIDIA GPU and its driver.
@@ -49,6 +54,46 @@ resources:
 ```bash
 docker compose -f docker-compose.gpu.yaml down
 ```
+
+### Check your host
+
+Run these four commands before your first module1 run.
+
+1. The NVIDIA driver can see your GPU:
+
+   ```bash
+   nvidia-smi
+   ```
+
+   Your GPU should be listed, with a Driver Version of at least 525.60.13
+   (the minimum for CUDA 12).
+
+2. Docker is running and you have permission to use it:
+
+   ```bash
+   docker info
+   ```
+
+   It should print a `Server:` section without errors.
+
+3. The compose plugin is installed:
+
+   ```bash
+   docker compose version
+   ```
+
+   It should print `Docker Compose version v2...`. The old standalone
+   `docker-compose` (v1) doesn't count.
+
+4. Docker can give a container access to the GPU (the NVIDIA Container
+   Toolkit works):
+
+   ```bash
+   docker run --rm --gpus all ubuntu:22.04 nvidia-smi
+   ```
+
+   It should print the same GPU table as step 1, this time from inside a
+   container. The first run pulls the small `ubuntu:22.04` image.
 
 ## Files module2 needs for GRN inference
 
