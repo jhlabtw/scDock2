@@ -57,7 +57,7 @@ Example (everything):
         --module1_config configs/module1_config.yaml \\
         --module2_config configs/module2_config.yaml \\
         --module3_config configs/module3_config.yaml \\
-        --output_dir outputs/run1
+        --output_dir outputs/run
 
 Example (stop after module2's key_TF_table.csv -- --module3_config is then not
 needed and module3's project folder is not built):
@@ -66,7 +66,7 @@ needed and module3's project folder is not built):
         --module1_config configs/module1_config.yaml \\
         --module2_config configs/module2_config.yaml \\
         --module 0,1,2 \\
-        --output_dir outputs/run1
+        --output_dir outputs/run
 
 Example (module3 standalone -- PROJECT_FOLDER must already be set in
 --module3_config, since there's no module1 run in this invocation to build it
@@ -74,7 +74,7 @@ from):
     python run_pipeline.py \\
         --module 3 \\
         --module3_config configs/module3_config.yaml \\
-        --output_dir outputs/run1
+        --output_dir outputs/run
 """
 
 from __future__ import annotations

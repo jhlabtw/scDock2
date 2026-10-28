@@ -29,7 +29,7 @@ python scripts/run_pipeline.py \
     --module1_config configs/module1_config.yaml \
     --module2_config configs/module2_config.yaml \
     --module3_config configs/module3_config.yaml \
-    --output_dir outputs/run1
+    --output_dir outputs/run
 ```
 
 These commands use the settings in the YAML files under `configs/`. Each
@@ -66,7 +66,7 @@ python scripts/run_pipeline.py \
     --module0_config configs/module0_config.yaml \
     --module1_config configs/module1_config.yaml \
     --module2_config configs/module2_config.yaml \
-    --output_dir outputs/run1
+    --output_dir outputs/run
 ```
 
 A few rules apply:
@@ -101,7 +101,7 @@ python scripts/run_pipeline.py \
     --module 2,3 \
     --module2_config configs/module2_config.yaml \
     --module3_config configs/module3_config.yaml \
-    --output_dir outputs/run1
+    --output_dir outputs/run
 ```
 
 ## Options of run_pipeline.py

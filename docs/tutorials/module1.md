@@ -32,6 +32,12 @@ an error. Only module0 produces them from fastq files.
 
 ## What you need
 
+The settings named below (`Load_QC_...`, `Run_LIANA_...`) go in the module1
+config, `configs/module1_config.yaml`, which you pass with `--module1_config`
+(see [Step 1](#step-1-set-the-config)). When module0 runs in the same command
+(`--module 0,1`), its result is passed to module1 automatically, and you
+don't need to set `Load_QC_input_files` or `Load_QC_input_type`.
+
 - **A raw count matrix**, either `module0_raw.h5ad` from module0 or your own
   data. Choose the format with `Load_QC_input_type` in the config, and point
   `Load_QC_input_files` at your data:
@@ -55,18 +61,32 @@ an error. Only module0 produces them from fastq files.
   `Load_QC_metadata_file`. This is how you tell module1 which samples belong
   to which condition, so that the cell-cell communication analysis can
   compare conditions (`Run_LIANA_group_key`, which is `group` by default).
+  The comparison is off in the shipped config: to turn it on, set
+  `Run_LIANA_multigroup: true` and name the two groups in `Run_LIANA_groups`,
+  for example `["Normal", "Tumor"]`.
   With an `.h5ad` input, the columns can already be in `.obs`, and
   `Load_QC_sample_key` names the column that identifies the samples.
 - **Docker with the compose plugin, and an NVIDIA GPU** (with its driver and
   the NVIDIA Container Toolkit). module1's analysis runs in a
-  container, which `run_module1.py` starts for you. See the
-  [Installation](../getting-started/installation.md#the-module1-exception-the-gpu-analysis-container)
+  container, which module1 starts for you. See the
+  [Installation](../getting-started/installation.md#host-requirements-for-module1)
   page.
 
 ## Step 1: Set the config
 
-The config is optional. Without it, module1 uses its built-in defaults,
-which are for **mouse kidney** data. For another dataset, change
+Open `configs/module1_config.yaml` and point `Load_QC_input_files` and
+`Load_QC_input_type` at your data (see [What you need](#what-you-need)). To
+continue from an earlier module0 run, use its result:
+
+```yaml
+Load_QC_input_files: outputs/run/module0_raw.h5ad
+Load_QC_input_type: h5ad
+```
+
+The data has to be inside the repository folder, because module1's container
+can only see files there.
+
+The other defaults are for **mouse kidney** data. For another dataset, change
 `Load_QC_species`, `Run_LIANA_resource` and `Markers_Annotation_tissue_type`
 together. The other settings you may want to change are QC thresholds,
 clustering and batch correction. See the
@@ -75,30 +95,23 @@ clustering and batch correction. See the
 ## Step 2: Run module1
 
 ```bash
-python scripts/module1/run_module1.py -i module0_raw.h5ad -o module1_processed.h5ad \
-    --output-hvg module1_processed_hvg.h5ad \
-    --config configs/module1_config.yaml
+python scripts/run_pipeline.py --module 1 \
+    --module1_config configs/module1_config.yaml \
+    --output_dir outputs/run
 ```
 
-- `-i`: the **input** file, here module0's output.
-- `-o`: the **output** file, where module1 saves its main result. Choose any
-  name and location you like.
-- `--output-hvg`: where module1 saves its second `.h5ad` file. If you leave it
-  out, it is saved next to `-o`, with `_hvg` added to the name.
-- `--config`: the config file from Step 1.
+- `--module 1`: run only module1.
+- `--module1_config`: the config file from Step 1.
+- `--output_dir`: the folder where module1 saves its results. Choose any
+  folder you like.
 
-`-i` is optional: leave it out (for example when running module1 standalone,
-or as the first module in `run_pipeline.py`'s `--module` selection) and
-`Load_QC_input_files` and `Load_QC_input_type` are read from `--config`
-instead. `Load_QC_input_type` must then be set to one of `h5ad`, `10x`,
-`multi10x`, `h5` or `txt`.
+To run module0 and module1 together, use `--module 0,1` and add
+`--module0_config`. module0's result is then passed to module1 automatically.
 
 ## What module1 does
 
-`run_module1.py` is a wrapper: it starts the GPU container, hands the data and
-config to the container, and copies the results back. The analysis itself is
-done by `scDock2_gpu.py` inside the container, in six stages. The log prints
-`[1/6]` to `[6/6]` as it goes.
+module1 first starts the GPU container, hands the data and config to it, and
+copies the results back afterwards.
 
 1. **Load and QC.** Reads the input (and the sample information file, if
    you gave one) and drops low-quality cells and rarely detected genes, using
@@ -192,31 +205,32 @@ A few things to know about how the markers are scored:
 The results are saved as shown below.
 
 ```text
-module1_processed.h5ad             ← the path you gave with -o
-module1_processed_hvg.h5ad         ← the path you gave with --output-hvg
-module1_processed_gpu_extras/      ← a folder next to -o, with everything else
-├── qc_violin_preQC.png            figures
-├── qc_violin_postQC.png
-├── ElbowPlot.pdf
-├── umap_clusters.png
-├── umap_samples.png
-├── umap_celltype_sctype.png
-├── markers.csv                    marker genes and annotation
-├── sctype_scores.csv
-├── obs_annotated.csv.gz
-├── liana_results.csv              cell-cell communication
-├── singleGroup_significant_LR.csv
-├── top<N>_LR_singleGroup.csv
-├── Bubble_*.pdf                   bubble plots, circle plots and heatmap
-├── Circle_plot_*.pdf
-├── Signaling_strength_heatmap.pdf
-├── docking_protein_list.csv       the proteins for module3
-└── docking_protein_list.txt
+outputs/run/                            # the --output_dir you gave
+├── module1_processed.h5ad              # raw counts, full gene set
+├── module1_processed_hvg.h5ad          # log-normalized, HVG subset
+├── module1_processed_gpu_extras/       # everything else
+│   ├── qc_violin_preQC.png             # figures
+│   ├── qc_violin_postQC.png
+│   ├── ElbowPlot.pdf
+│   ├── umap_clusters.png
+│   ├── umap_samples.png
+│   ├── umap_celltype_sctype.png
+│   ├── markers.csv                     # marker genes and annotation
+│   ├── sctype_scores.csv
+│   ├── obs_annotated.csv.gz
+│   ├── liana_results.csv               # cell-cell communication
+│   ├── singleGroup_significant_LR.csv
+│   ├── top<N>_LR_singleGroup.csv
+│   ├── Bubble_*.pdf                    # bubble plots, circle plots and heatmap
+│   ├── Circle_plot_*.pdf
+│   ├── Signaling_strength_heatmap.pdf
+│   ├── docking_protein_list.csv        # the proteins for module3
+│   └── docking_protein_list.txt
+└── pipeline_timing.txt
 ```
 
 - The two `.h5ad` files are the processed scRNA-seq data. They differ in what
-  `.X` holds, see [Things worth knowing](#things-worth-knowing). Keep
-  `Output_save_h5ad` at its default `true`, or module1 stops with an error.
+  `.X` holds, see [Things worth knowing](#things-worth-knowing).
 - When you compare two conditions, `liana_res_<group>.csv` and
   `multiGroup_significant_LR.csv` replace the `singleGroup` files.
 
@@ -229,10 +243,11 @@ For where these sit in a full pipeline run, see the
   between runs, which lets the next run skip the roughly five minute package
   install, even when you switch to a different dataset (each run is a fresh
   process, so nothing from a previous run carries over). See
-  [Installation](../getting-started/installation.md#the-module1-exception-the-gpu-analysis-container)
+  [Installation](../getting-started/installation.md#host-requirements-for-module1)
   for how to shut it down.
 - **Why two `.h5ad` files?** The container's own output is the
-  log-normalized one (`--output-hvg`). To make `-o`, `run_module1.py` takes
+  log-normalized one (`module1_processed_hvg.h5ad`). To make
+  `module1_processed.h5ad`, module1 takes
   the full-gene shape from `adata.raw` and puts the original raw counts back
   into `.X`, because module2 runs its own normalization and can't take
   already-processed values.

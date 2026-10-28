@@ -247,7 +247,7 @@ The example configs differ from the default ones in these settings:
 |---|---|
 | module0 | `kb count --workflow nac`, `technology: 10xv2`, `filter: bustools`, `sum: total` |
 | module1 | `Load_QC_species: human`, `Markers_Annotation_tissue_type: brain`, 2000 highly variable genes, Leiden resolution 1.0, 50 PCs, no Harmony |
-| module1 | LIANA on a single group (`Run_LIANA_multigroup: false`), `Run_LIANA_resource: consensus`, top 20 L-R pairs |
+| module1 | `Run_LIANA_resource: consensus`, top 20 L-R pairs |
 | module2 | `species: human`, `processing: true`, `class_key: cell_type`, all TFs kept |
 
 See the [Configuration Reference](../configuration.md) for what each setting

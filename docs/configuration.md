@@ -39,7 +39,7 @@ raises an error. For human data, use `Load_QC_species: "human"` and
 
 | Setting | What it does |
 |---|---|
-| `Load_QC_input_files` / `Load_QC_input_type` | Your input data and its format (`h5ad`, `10x`, `multi10x`, `h5` or `txt`). Only read when you don't pass `-i`. |
+| `Load_QC_input_files` / `Load_QC_input_type` | Your input data and its format (`h5ad`, `10x`, `multi10x`, `h5` or `txt`). Not needed when module0 runs in the same command, because its result is passed to module1 automatically. |
 | `Load_QC_metadata_file` | A CSV with information about your samples, such as a `group` column with each sample's condition. The first column is the sample name. |
 | `Load_QC_species` | `mouse` or `human`. Default `mouse`. |
 | `Load_QC_min_features` / `Load_QC_min_cells` / `Load_QC_max_mito` | QC thresholds. Defaults `200`, `3` and `0.1`. |
@@ -75,4 +75,4 @@ It has three settings.
 |---|---|
 | `NGC_API_KEY` | Your NVIDIA NGC API key. It can also come from the `NGC_API_KEY` environment variable, see [Installation](getting-started/installation.md#the-ngc-api-key-module3-needs). |
 | `DRUG_FOLDER` | The folder of ligand `.sdf` files, one molecule per file. Always required. |
-| `PROJECT_FOLDER` | The folder containing `protein_list.txt`. Only needed when module1 isn't in the same run, see the [Quick Start](getting-started/quick-start.md#run-only-some-of-the-modules). |
+| `PROJECT_FOLDER` | module3's working folder: it reads `protein_list.txt` from it and writes all its results into it. Only needed when module1 isn't in the same run, see the [Quick Start](getting-started/quick-start.md#run-only-some-of-the-modules). |

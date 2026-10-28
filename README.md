@@ -156,7 +156,7 @@ python scripts/run_pipeline.py \
     --module1_config configs/module1_config.yaml \
     --module2_config configs/module2_config.yaml \
     --module3_config configs/module3_config.yaml \
-    --output_dir outputs/run1
+    --output_dir outputs/run
 
 # 只想跑到 module2（key_TF_table.csv）就用 --module 只選 0,1,2，不用傳
 # --module3_config：
@@ -165,7 +165,7 @@ python scripts/run_pipeline.py \
     --module0_config configs/module0_config.yaml \
     --module1_config configs/module1_config.yaml \
     --module2_config configs/module2_config.yaml \
-    --output_dir outputs/run1
+    --output_dir outputs/run
 ```
 
 `--module` 控制要跑哪幾個（空白或逗號分隔都可，例如 `--module 0 1 2 3`
@@ -186,7 +186,7 @@ python scripts/run_pipeline.py \
     --module 2,3 \
     --module2_config configs/module2_config.yaml \
     --module3_config configs/module3_config.yaml \
-    --output_dir outputs/run1
+    --output_dir outputs/run
 ```
 
 | 選到的第一個 module | 要在它的 config 裡設定 |
@@ -217,7 +217,7 @@ export SCDOCK_DIFFDOCK_NIM_BASE_URL=http://localhost:8010
 python scripts/run_pipeline.py --module 1,3 \
     --module1_config configs/module1_config.yaml \
     --module3_config configs/module3_config.yaml \
-    --output_dir outputs/run1
+    --output_dir outputs/run
 ```
 
 注意：

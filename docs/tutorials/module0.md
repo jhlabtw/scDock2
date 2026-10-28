@@ -76,12 +76,18 @@ setting does.
 ## Step 2: Run module0
 
 ```bash
-python scripts/module0/run_module0.py --config configs/module0_config.yaml -o module0_raw.h5ad
+python scripts/run_pipeline.py --module 0 \
+    --module0_config configs/module0_config.yaml \
+    --output_dir outputs/run
 ```
 
-- `--config`: the config file from Step 1.
-- `-o`: the **output** file, where module0 saves its result. Choose any name
-  and location you like.
+- `--module 0`: run only module0.
+- `--module0_config`: the config file from Step 1.
+- `--output_dir`: the folder where module0 saves its result,
+  `module0_raw.h5ad`. Choose any folder you like.
+
+To go straight on to module1 in the same command, use `--module 0,1` and add
+`--module1_config`. module0's result is then passed to module1 automatically.
 
 ## What module0 does
 
@@ -92,17 +98,19 @@ python scripts/module0/run_module0.py --config configs/module0_config.yaml -o mo
 3. **Merges the samples.** Concatenates every sample into one AnnData, with a
    `sample` column in `.obs`. It then replaces the gene IDs in `.var_names`
    with gene symbols using `reference.t2g_path`, and keeps the original
-   Ensembl ID in `adata.var["gene_id"]`. It writes the result to the path
-   you gave with `-o`.
+   Ensembl ID in `adata.var["gene_id"]`. It writes the result to
+   `module0_raw.h5ad` in `--output_dir`.
 
 ## Check the results
 
 The results are saved as shown below.
 
 ```text
-module0_raw.h5ad                ← the path you gave with -o
-<output_dir of each sample>/    ← set in kb_count.samples: the kb count output
-<reference folder>/             ← where index_path points: the index built by kb ref
+outputs/run/                  # the --output_dir you gave
+├── module0_raw.h5ad          # the result
+└── pipeline_timing.txt
+<output_dir of each sample>/  # set in kb_count.samples: the kb count output
+<reference folder>/           # where index_path points: the index built by kb ref
 ```
 
 `module0_raw.h5ad` holds all the samples together, one row per cell. In it:

@@ -20,9 +20,11 @@ and run module3 on its own. See
 ## What you need
 
 - **A list of target proteins**: `protein_list.txt`, one gene symbol per line,
-  in the project folder (`PROJECT_FOLDER`). When module1 runs in the same
-  `run_pipeline.py` run, this is built for you from module1's
-  `docking_protein_list.txt`. Otherwise you prepare the folder yourself.
+  in the project folder (`PROJECT_FOLDER`). `PROJECT_FOLDER` is module3's
+  working folder: it reads `protein_list.txt` from it and writes all its
+  results into it. When module1 runs in the same `run_pipeline.py` run, this
+  folder is built for you from module1's `docking_protein_list.txt`.
+  Otherwise you prepare the folder yourself.
   Receptor structures are looked up for **human** proteins only.
 - **A folder of ligands** (`DRUG_FOLDER`): one `.sdf` file per molecule.
 - **An NGC API key**, to pull NVIDIA's DiffDock NIM container. See
@@ -41,13 +43,23 @@ paths on the author's machine, so replace them. See the
 ## Step 2: Run module3
 
 ```bash
-python scripts/module3/run_module3.py --config configs/module3_config.yaml
+python scripts/run_pipeline.py --module 3 \
+    --module3_config configs/module3_config.yaml \
+    --output_dir outputs/run
 ```
 
-`PROJECT_FOLDER` and `DRUG_FOLDER` come from `--config`. You can override them
-on the command line with `--project` and `--drug-folder`.
+- `--module 3`: run only module3.
+- `--module3_config`: the config file from Step 1. `PROJECT_FOLDER` and
+  `DRUG_FOLDER` come from it.
+- `--output_dir`: required by `run_pipeline.py`. When module3 runs alone, its
+  results go in `PROJECT_FOLDER`, and `--output_dir` only gets
+  `pipeline_timing.txt`.
 
-`run_module3.py` is a wrapper that manages the DiffDock NIM container for you:
+To run module1 and module3 together, use `--module 1,3` and add
+`--module1_config`. module3's project folder is then built for you at
+`outputs/run/module3/`, and you don't set `PROJECT_FOLDER`.
+
+module3 manages the DiffDock NIM container for you:
 
 1. Runs `docker login nvcr.io` with your `NGC_API_KEY`.
 2. Starts the DiffDock NIM container if it isn't already running. If it is
@@ -55,9 +67,7 @@ on the command line with `--project` and `--drug-folder`.
 3. Waits for the container to report that it is ready.
 4. Runs the docking pipeline, `m3main_script/run_m3.py`.
 5. Stops the container afterward, to release its GPU memory. This happens
-   even if step 4 fails. Pass `--keep-container` to skip it, for example if
-   you are about to run module3 again. On a single-GPU machine, leaving the
-   container running can cause out-of-memory errors in later GPU work.
+   even if step 4 fails.
 
 The first run takes longer: Docker has to download the DiffDock NIM image, and
 the model then has to load. module3 waits up to 30 minutes for the container to
@@ -119,8 +129,8 @@ compound (the main active ingredient) instead.
 names don't matter. If a file holds more than one molecule, only the first one
 is used.
 
-Then set `DRUG_FOLDER` in `configs/module3_config.yaml` to the folder, or pass
-`--drug-folder` on the command line. The folder can be anywhere on your machine,
+Then set `DRUG_FOLDER` in `configs/module3_config.yaml` to the folder. The
+folder can be anywhere on your machine,
 not only inside the repository.
 
 The results name each drug by the **first line (the title) of its `.sdf`
@@ -141,28 +151,28 @@ the title instead of the drug name.
 
 ## Check the results
 
-The results are saved in your project folder (`PROJECT_FOLDER`), as shown
-below.
+The results are saved in your project folder: `PROJECT_FOLDER` when module3
+runs alone, or `<output_dir>/module3/` when module1 runs in the same command.
 
 ```text
 <PROJECT_FOLDER>/
-├── protein_list.txt                    your list of proteins
+├── protein_list.txt          # your list of proteins
 ├── protein/
-│   ├── <gene>/                         the receptor structure of each gene
+│   ├── <gene>/               # the receptor structure of each gene
 │   ├── download_summary.csv
 │   └── failed_downloads.csv
 ├── diffdock_results/
 │   └── <gene>/
 │       ├── run.log
-│       ├── batch/                      DiffDock's raw output (batch_000001.json, ...)
-│       └── top20_rank1/                the ligands that were kept
+│       ├── batch/            # DiffDock's raw output (batch_000001.json, ...)
+│       └── top20_rank1/      # the ligands that were kept
 ├── unidock_results/
 │   └── <gene>/
-│       └── local_refined/              <CID>_rank1_out.sdf (the refined pose) and
-│                                       <CID>_rank1_score.txt (the affinity)
+│       └── local_refined/    # <CID>_rank1_out.sdf (the refined pose) and
+│                             #   <CID>_rank1_score.txt (the affinity)
 ├── docking_by_protein/
-│   └── <gene>.csv                      the final results: a ranking table of the drugs
-│                                       of each gene (drug, unidock_affinity_kcal_mol)
+│   └── <gene>.csv            # the final results: a ranking table of the drugs
+│                             #   of each gene (drug, unidock_affinity_kcal_mol)
 └── module3_timing.txt
 ```
 
@@ -191,25 +201,28 @@ also dock the key transcription factors (TFs) that module2 ranks in
 
    ```bash
    mkdir -p my_tf_project
-   cut -d, -f1 results/module2/04_key_tf_identification/key_TF_table.csv \
+   cut -d, -f1 outputs/run/module2/04_key_tf_identification/key_TF_table.csv \
        | tail -n +2 | head -20 > my_tf_project/protein_list.txt
    ```
 
    Change `20` to however many TFs you want to dock. If you also want the
    proteins from module1, append its list to the file:
-   `cat module1_processed_gpu_extras/docking_protein_list.txt >> my_tf_project/protein_list.txt`.
+
+   ```bash
+   cat outputs/run/module1_processed_gpu_extras/docking_protein_list.txt \
+       >> my_tf_project/protein_list.txt
+   ```
 
 2. **Point module3 at that folder.** Set `PROJECT_FOLDER` in
-   `configs/module3_config.yaml` to `my_tf_project`, or pass
-   `--project my_tf_project` on the command line.
+   `configs/module3_config.yaml` to `my_tf_project`.
 
 3. **Run module3 on its own**, as described above:
 
    ```bash
-   python scripts/module3/run_module3.py --config configs/module3_config.yaml
+   python scripts/run_pipeline.py --module 3 \
+       --module3_config configs/module3_config.yaml \
+       --output_dir outputs/tf_docking
    ```
-
-   You can also run `python scripts/run_pipeline.py --module 3 --module3_config configs/module3_config.yaml --output_dir outputs/tf_docking`.
 
 Run module3 separately rather than as part of a full run. When module1 is
 selected in the same `run_pipeline.py` run, the pipeline builds

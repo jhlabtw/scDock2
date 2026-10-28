@@ -11,10 +11,10 @@ cd scDock2
 
 scDock2 uses two environments:
 
-- **The `scdock2` conda env.** You install it below. It runs module0, module2,
-  module3 and every `run_*.py` wrapper, including `run_module1.py`.
-- **module1's GPU container.** You don't install anything for it:
-  `run_module1.py` pulls and starts it for you. You only need to prepare the
+- **The `scdock2` conda env.** You install it below. It runs
+  `run_pipeline.py` and every module, except module1's analysis.
+- **module1's GPU container.** You don't install anything for it: module1
+  pulls and starts it for you. You only need to prepare the
   host, see [Host requirements for module1](#host-requirements-for-module1).
   It is separate because module1's RAPIDS packages (rapids-singlecell, cuML,
   cuGraph) only ship as a container and conflict with module2's pins.
@@ -43,8 +43,8 @@ already includes CUDA. The container uses a CUDA 12 image, and it was verified
 with driver 565.57.01. Newer CUDA 13 images need a newer driver, and drivers
 other than the verified one were not tested.
 
-`run_module1.py` starts the `docker-compose.gpu.yaml` container for you, so
-you don't need to run `docker compose up` yourself.
+module1 starts the `docker-compose.gpu.yaml` container for you, so you don't
+need to run `docker compose up` yourself.
 
 The container is **not** shut down when module1 finishes. It stays running
 and idle, so the next run can skip the
