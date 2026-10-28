@@ -60,11 +60,13 @@ step's output is passed to the next step automatically.
    cells, converts Ensembl IDs to gene symbols if it finds any, normalizes
    the counts, and uses flashSCENIC to infer which TFs regulate which target
    genes. It writes the result as a square TF/gene matrix, the prior GRN.
-2. **Attach the GRN** (`processDataAddGRN.py`). Converts the `mature` and
-   `nascent` layers into the `spliced` and `unspliced` layers that RNA
-   velocity expects, reuses module1's HVG, PCA, clustering and UMAP (and only
-   recomputes them if they're missing), then attaches the GRN to
-   `adata.uns["skeleton"]` as a prior structure for RegVelo.
+2. **Attach the GRN** (`processDataAddGRN.py`). Converts the layers into the
+   `spliced` and `unspliced` layers that RNA velocity expects: `spliced` is
+   `mature` + `ambiguous`, and `unspliced` is `nascent`. Set
+   `include_ambiguous: false` to use `mature` alone as `spliced`. It then
+   reuses module1's HVG, PCA, clustering and UMAP (and only recomputes them if
+   they're missing), and attaches the GRN to `adata.uns["skeleton"]` as a
+   prior structure for RegVelo.
 3. **RegVelo training** (`RegVelo_analysis.py`). Trains the RegVelo model
    (REGVELOVI) on the GPU using the GRN as a prior, computes RNA velocity and
    latent time, and plots the UMAP and velocity-stream figures.

@@ -62,6 +62,7 @@ Config file: [`configs/module2_config.yaml`](https://github.com/jhlabtw/scDock2/
 |---|---|
 | `species` | `human` or `mouse`. Required. |
 | `tf_list_path` / `feathers_path` / `motif_path` | The GRN inference files. Required. See [Installation](getting-started/installation.md#files-module2-needs-for-grn-inference) for where to download them. |
+| `include_ambiguous` | Add the `ambiguous` layer to `spliced`, so `spliced` is `mature` + `ambiguous`. Default `true`. Set `false` to use `mature` alone as `spliced`. |
 | `class_key` | The `adata.obs` column the velocity plot is coloured by. Default `leiden`. Set it to `cell_type` to colour by module1's annotation. |
 | `top_n_tfs` | Keep only the top N transcription factors by out-degree. By default every identified TF is kept. |
 

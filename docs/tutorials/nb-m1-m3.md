@@ -36,8 +36,7 @@ cd scDock2
 
 Run every command below from the repository root, `scDock2/`, because the paths
 in the config files are relative to it. The conversion scripts also use the
-`scdock2` environment. The data and the outputs go in these places, all of
-which are already in `.gitignore`:
+`scdock2` environment. The data and the outputs go in these places:
 
 | What | Where |
 |---|---|

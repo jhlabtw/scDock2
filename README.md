@@ -12,8 +12,7 @@ scDock2 將原本的 [scDock](https://github.com/Andrewneteye4343/scDock) 流程
 scDock2/
 ├── scripts/
 │   ├── module0/
-│   │   ├── run_module0.py
-│   │   └── run_module0_fresh_machine_test.md   # 從全新機器只跑 module0 的逐步指令
+│   │   └── run_module0.py
 │   ├── module1/
 │   │   ├── run_module1.py    # wrapper：呼叫 GPU 容器，不自己做分析
 │   │   ├── scDock2_gpu.py    # 真正的實作（跑在 docker-compose.gpu.yaml 裡）
@@ -249,9 +248,7 @@ cd 10x_arc_grch38_2020_a_2_0_0/ && gunzip genes.gtf.gz
 ```
 
 **範例 fastq 資料集（SRR6470906 / SRR6470907）：** 見
-`examples/toy_dataset/README.md` 裡的下載 + checksum 驗證腳本。也可以參考
-[scripts/module0/run_module0_fresh_machine_test.md](scripts/module0/run_module0_fresh_machine_test.md)——
-一份從全新機器 clone repo 開始、只跑 module0 的完整逐步指令。
+`examples/toy_dataset/README.md` 裡的下載 + checksum 驗證腳本。
 
 把 `configs/module0_config.yaml` 的 `reference` / `kb_count` 路徑指到你下載的
 位置，之後 `run_module0.py` 會：

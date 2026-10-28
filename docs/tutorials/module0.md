@@ -33,9 +33,8 @@ usually doesn't have. module0 is how you get them from fastq files.
 ## One-time setup: the reference
 
 Download the reference once. The pipeline doesn't repeat this on every run. The
-commands below save it in `data/reference/`, inside the repository, which is
-already in `.gitignore`. You can use another folder, as long as you set the
-paths in Step 1.
+commands below save it in `data/reference/`, inside the repository. You can
+use another folder, as long as you set the paths in Step 1.
 
 **10x Cell Ranger ARC GRCh38-2020-A reference (human):**
 
@@ -53,9 +52,7 @@ cd -
 **Example fastq files (SRR6470906 / SRR6470907):** the download, with a
 checksum check, is Step 2 of
 [Forebrain_M0toM3](forebrain-m0-m3.md#step-2-download-the-fastq-files-module0),
-which also runs all four modules on this data. You can also follow
-`scripts/module0/run_module0_fresh_machine_test.md`, a step-by-step guide that
-starts from cloning the repo on a fresh machine and runs only module0.
+which also runs all four modules on this data.
 
 ## Step 1: Set the config
 
@@ -113,11 +110,17 @@ module0_raw.h5ad                ← the path you gave with -o
 - `.obs["sample"]` is the sample name.
 - `.var_names` are gene symbols, and the original Ensembl IDs are kept in
   `.var["gene_id"]`.
-- The spliced and unspliced counts are in `.layers`, as `mature` and `nascent`
-  (and `ambiguous`). module2 needs these.
+- `.layers` holds `mature`, `nascent` and `ambiguous`. module2 turns them
+  into spliced and unspliced counts, see
+  [What module2 does](module2.md#what-module2-does).
+- `.X` is the sum of `mature`, `nascent` and `ambiguous`.
 
 The `kb count` folders are large. If you don't need to quantify again, you can
 delete them to free the disk space.
+
+To run `kb count` again for a sample, first delete the `tmp_kb_count/` folder
+inside that sample's `output_dir`. Otherwise `kb count` stops with
+`Temporary directory ... exists!`. The reference index is not rebuilt.
 
 
 ## Next
