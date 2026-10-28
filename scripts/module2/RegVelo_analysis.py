@@ -28,7 +28,7 @@ import regvelo as rgv
 import torch
 
 # Fixed pipeline settings
-MODEL_NAME = "regvelo_model_human"
+MODEL_NAME = "regvelo_model"
 N_SAMPLES = 30
 TRAIN_BATCH_SIZE = 5000
 OUTPUT_BATCH_SIZE = 5000

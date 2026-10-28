@@ -474,7 +474,7 @@ outputs/Forebrain_M0toM3/
 │   │   └── umap_leiden.png
 │   ├── 03_regvelo_analysis/
 │   │   ├── adata_regvelo_output.h5ad
-│   │   ├── regvelo_model_human/
+│   │   ├── regvelo_model/
 │   │   │   └── model.pt
 │   │   └── figures/
 │   │       ├── umap_cluster.png

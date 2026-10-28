@@ -1,6 +1,6 @@
 # ── Output ──────────────────────────────────────────────────────────────────
 output_dir: "/out/GSE147766_gpu"
-Output_save_h5ad: true     # [boolean] Write adata_annotated_sctype.h5ad, the annotated object. It is the largest artifact a run produces (several GB on a large dataset). obs_annotated.csv.gz is written either way. Default true.
+Output_save_h5ad: true     # [boolean] Must stay true: module1's two output .h5ad files are built from adata_annotated_sctype.h5ad, so false makes module1 fail at the end of the run.
 Output_png_dpi: 300        # [integer] Raster resolution for every figure, both the PNG written beside each PDF and scanpy's own PNGs. Default 300.
 
 # ── Input / QC ──────────────────────────────────────────────────────────────
