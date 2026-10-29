@@ -196,13 +196,13 @@ data/scenic/
 python examples/drug_dataset/download_sdf.py \
     --cas examples/drug_dataset/cas.txt \
     --out data/drugs/sdf43 \
-    --info data/drugs/drug_info.csv
+    --info data/drugs/sdf43/drug_info.csv
 ```
 
 最後一行要是 `43/43 downloaded`。產生的檔案：
 
 - `data/drugs/sdf43/<CAS>.sdf`：每個藥物一個檔案，就是 module3 config 的 `DRUG_FOLDER`。
-- `data/drugs/drug_info.csv`：`cas,cid,name` 對照表。docking 結果的檔名用的是 PubChem
+- `data/drugs/sdf43/drug_info.csv`：`cas,cid,name` 對照表。docking 結果的檔名用的是 PubChem
   **CID**（例如 `1983_rank1.sdf`），用這張表對回藥名。
 
 43 個藥物的完整清單、腳本怎麼處理下載不到 3D 結構的藥物，以及怎麼換成自己的藥單，見
@@ -392,7 +392,7 @@ EOF
 
 python data/drugs/summarize_docking.py \
     outputs/Forebrain_M0toM3/module3 \
-    data/drugs/drug_info.csv \
+    data/drugs/sdf43/drug_info.csv \
     outputs/Forebrain_M0toM3/docking_summary.csv
 ```
 

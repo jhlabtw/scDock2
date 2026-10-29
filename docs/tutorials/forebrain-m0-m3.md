@@ -196,7 +196,7 @@ You can save the drugs anywhere, not only inside the repository. module3 reads
 them directly, not through a container. Just set `DRUG_FOLDER` in the module3
 config to the folder (Step 5).
 
-To use your own list of drugs, see [Use your own drug list](module3.md#use-your-own-drug-list).
+To use your own list of drugs, see [The drug list](module3.md#the-drug-list).
 
 ## Step 5: Copy and edit the configs
 

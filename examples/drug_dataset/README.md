@@ -7,6 +7,7 @@ module3 用的 43 個藥物清單，[Neuroblastoma_M1andM3](../Neuroblastoma_M1a
 | --- | --- |
 | `cas.txt` | 43 個藥物的 CAS 號碼，一行一個。和原版 scDock 的教學藥單 [`Tutorial/cas.txt`](https://github.com/Andrewneteye4343/scDock/blob/main/Tutorial/cas.txt) 相同，都是常見的上市藥 |
 | `download_sdf.py` | 依 `cas.txt` 從 PubChem 下載每個藥物的 3D 結構（SDF） |
+| `fda_202509/` | FDA 核准藥物的完整藥單（1829 個 CAS），來自原版 scDock，見 [`fda_202509/README.md`](fda_202509/README.md) |
 
 SDF 檔不放進 git，用下面的指令下載（在 repo 根目錄執行，只用 Python 標準庫）：
 
@@ -14,7 +15,7 @@ SDF 檔不放進 git，用下面的指令下載（在 repo 根目錄執行，只
 python examples/drug_dataset/download_sdf.py \
     --cas examples/drug_dataset/cas.txt \
     --out data/drugs/sdf43 \
-    --info data/drugs/drug_info.csv
+    --info data/drugs/sdf43/drug_info.csv
 ```
 
 最後一行要是 `43/43 downloaded`。產生的檔案：
@@ -22,7 +23,7 @@ python examples/drug_dataset/download_sdf.py \
 | 檔案 | 說明 |
 | --- | --- |
 | `data/drugs/sdf43/<CAS>.sdf` | 每個藥物一個 3D 結構，這個資料夾就是 module3 config 的 `DRUG_FOLDER` |
-| `data/drugs/drug_info.csv` | `cas,cid,name` 對照表。module3 的結果檔名用的是 PubChem CID，用這張表對回藥名 |
+| `data/drugs/sdf43/drug_info.csv` | `cas,cid,name` 對照表，要放在藥物資料夾裡 module3 才讀得到。module3 的結果檔名用的是 PubChem CID，用這張表對回藥名 |
 
 ## 換成自己的藥單
 

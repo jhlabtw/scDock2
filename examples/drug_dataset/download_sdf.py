@@ -7,7 +7,7 @@ fallback for CAS numbers that PubChem maps to a salt or hydrate without a 3D con
     python examples/drug_dataset/download_sdf.py \
         --cas examples/drug_dataset/cas.txt \
         --out data/drugs/sdf43 \
-        --info data/drugs/drug_info.csv
+        --info data/drugs/sdf43/drug_info.csv
 
 Writes <out>/<CAS>.sdf for every CAS that has a 3D conformer, and --info as a
 cas,cid,name table -- module3's results are named by CID, so this maps them back.

@@ -27,6 +27,9 @@ and run module3 on its own. See
   Otherwise you prepare the folder yourself.
   Receptor structures are looked up for **human** proteins only.
 - **A folder of ligands** (`DRUG_FOLDER`): one `.sdf` file per molecule.
+  module3 has no built-in drug list. The repository includes two from the
+  original scDock: 43 common approved drugs, and 1829 FDA-approved drugs. See
+  [The drug list](#the-drug-list).
 - **An NGC API key**, to pull NVIDIA's DiffDock NIM container. See
   [Installation](../getting-started/installation.md#the-ngc-api-key-module3-needs).
 - **Docker and a GPU**, because module3 starts the DiffDock NIM container for
@@ -65,7 +68,7 @@ module3 manages the DiffDock NIM container for you:
 2. Starts the DiffDock NIM container if it isn't already running. If it is
    already up, it is reused, so you don't pay the model-load time again.
 3. Waits for the container to report that it is ready.
-4. Runs the docking pipeline, `m3main_script/run_m3.py`.
+4. Runs the docking pipeline, see [What module3 does](#what-module3-does).
 5. Stops the container afterward, to release its GPU memory. This happens
    even if step 4 fails.
 
@@ -80,37 +83,72 @@ then docks the ligands against one protein at a time in three stages. It
 works as a funnel: a coarse, fast pass over every ligand, then a more
 expensive, focused refinement of only the best ones.
 
-1. **Receptor download** (`receptor_download.py`). For each gene symbol in
-   `protein_list.txt`, looks it up in UniProt and prefers an experimentally
-   solved PDB structure in which a single chain covers at least 80% of the
-   protein. If several qualify, it takes the one with the highest coverage, then
-   the best resolution. If none qualifies, it falls back to an AlphaFold DB
-   predicted model.
-2. **Blind docking with DiffDock NIM** (`diffdock_nim_runner.py`). Sends the
-   ligands in `DRUG_FOLDER` to DiffDock NIM in batches (30 per batch by
-   default), and asks for 10 poses per ligand by default. Batches that were
-   already completed are skipped, so an interrupted run can resume.
-3. **Pose selection** (`extract_pose.py`). Takes each ligand's top-ranked pose
-   and its confidence score, sorts the ligands by confidence, and keeps only
-   the top 20%.
-4. **Local refinement with Uni-Dock** (`unidock_runner.py`). For each
-   surviving pose, builds a search box centered on where DiffDock placed it,
-   and refines the pose on the GPU with Uni-Dock, using the Vina scoring
-   function. This searches around the predicted binding site instead of the
-   whole protein.
+1. **Receptor download.** For each gene symbol in `protein_list.txt`, looks it
+   up in UniProt and prefers an experimentally solved PDB structure in which a
+   single chain covers at least 80% of the protein. If several qualify, it
+   takes the one with the highest coverage, then the best resolution. If none
+   qualifies, it falls back to an AlphaFold DB predicted model.
+2. **Blind docking with DiffDock NIM.** Sends the ligands in `DRUG_FOLDER` to
+   DiffDock NIM in batches (30 per batch by default), and asks for 10 poses per
+   ligand by default. Batches that were already completed are skipped, so an
+   interrupted run can resume.
+3. **Pose selection.** Takes each ligand's top-ranked pose and its confidence
+   score, sorts the ligands by confidence, and keeps only the top 20%.
+4. **Local refinement with Uni-Dock.** For each surviving pose, builds a search
+   box centered on where DiffDock placed it, and refines the pose on the GPU
+   with Uni-Dock, using the Vina scoring function. This searches around the
+   predicted binding site instead of the whole protein.
 
 Stages 2 to 4 run for one protein after another. A protein that fails (no
 structure found, more than one PDB file, or a failure in stages 2 to 4) is
 **skipped**, and the remaining proteins keep running. module3 only exits with
 an error if every protein fails, or if the receptor download itself fails.
 
-## Use your own drug list
+## The drug list
 
 module3 docks every `.sdf` file in `DRUG_FOLDER`, so you can dock any set of
-molecules. There are two ways to get the folder.
+molecules.
 
-**From a list of CAS numbers.** Write a text file with one CAS number per line,
-then download the structures from PubChem with the script in the repository:
+**The 43 drugs in the repository.** `examples/drug_dataset/cas.txt` lists the
+CAS numbers of 43 common approved drugs, the same list as the original scDock
+tutorial. Download their structures from PubChem with:
+
+```bash
+python examples/drug_dataset/download_sdf.py \
+    --cas examples/drug_dataset/cas.txt \
+    --out data/drugs/sdf43 \
+    --info data/drugs/sdf43/drug_info.csv
+```
+
+The last line should be `43/43 downloaded`. Then set `DRUG_FOLDER` to
+`data/drugs/sdf43`.
+
+**The FDA-approved drug list.** `examples/drug_dataset/fda_202509/fda.txt`
+lists 1829 FDA-approved drugs, as the CAS numbers of their parent compounds
+(the main active ingredient). It comes from the original scDock and is based
+on the FDA Drugs Database of September 2025. Download their structures the
+same way:
+
+```bash
+python examples/drug_dataset/download_sdf.py \
+    --cas examples/drug_dataset/fda_202509/fda.txt \
+    --out data/drugs/fda \
+    --info data/drugs/fda/drug_info.csv
+```
+
+Then set `DRUG_FOLDER` to `data/drugs/fda`. Keep in mind:
+
+- The download takes half an hour or more, because PubChem limits how fast
+  you can request. If it is interrupted, it starts over, and `drug_info.csv`
+  is only written at the end.
+- Drugs that have no 3D structure in PubChem are printed as `[FAIL]` and
+  skipped, so the last line won't say `1829/1829` and the command ends with an
+  error code. This is expected.
+- Docking over forty times as many drugs takes much longer than the 43-drug
+  list.
+
+**Your own list of CAS numbers.** Write a text file with one CAS number per
+line, and download the structures the same way:
 
 ```bash
 python examples/drug_dataset/download_sdf.py \
@@ -120,18 +158,17 @@ python examples/drug_dataset/download_sdf.py \
 ```
 
 It writes `<CAS>.sdf` for every drug in `--out`, and a `cas,cid,name` table
-(`drug_info.csv`) next to them. A drug that has no 3D structure in PubChem is printed as `[FAIL]`, and
-the other drugs are still downloaded. Some CAS numbers map to a salt or a
+(`drug_info.csv`) next to them. A drug that has no 3D structure in PubChem is
+printed as `[FAIL]`, and the other drugs are still downloaded. Some CAS numbers map to a salt or a
 hydrate that has no 3D structure, and then the script downloads the parent
 compound (the main active ingredient) instead.
 
-**From your own files.** Put one `.sdf` file per molecule in a folder. The file
+**Your own `.sdf` files.** Put one `.sdf` file per molecule in a folder. The file
 names don't matter. If a file holds more than one molecule, only the first one
 is used.
 
 Then set `DRUG_FOLDER` in `configs/module3_config.yaml` to the folder. The
-folder can be anywhere on your machine,
-not only inside the repository.
+folder can be anywhere on your machine, not only inside the repository.
 
 The results name each drug by the **first line (the title) of its `.sdf`
 record**, not by the file name. In the files from PubChem the title is the
