@@ -34,14 +34,20 @@ There is nothing to install in the conda env for module1's GPU container
 The host just needs:
 
 - `docker` with the compose plugin.
-- An NVIDIA GPU and its driver.
+- An NVIDIA GPU with a recent enough driver:
+  - **GeForce cards:** driver **575 or newer**.
+  - **Data-center or professional GPUs** (for example H100, A100, L40S or
+    RTX A6000): driver 575 or newer, or a 535, 550, 560, 565 or 570 driver.
 - The [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
   which lets Docker give the container access to the GPU.
 
 You don't need to install the CUDA Toolkit on the host, because the container
-already includes CUDA. The container uses a CUDA 12 image, and it was verified
-with driver 565.57.01. Newer CUDA 13 images need a newer driver, and drivers
-other than the verified one were not tested.
+already includes CUDA. The container uses CUDA 12.9, which needs driver 575 or
+newer. Data-center and professional GPUs can also run it on the older drivers
+listed above, through CUDA forward compatibility, but GeForce cards can't. It
+was verified with driver 565.57.01 on H100 and L40S GPUs. If your driver is
+too old, module1 stops when it starts the container, with an error like
+`unsatisfied condition: cuda>=12.9`.
 
 module1 starts the `docker-compose.gpu.yaml` container for you, so you don't
 need to run `docker compose up` yourself.
@@ -65,8 +71,8 @@ Run these four commands before your first module1 run.
    nvidia-smi
    ```
 
-   Your GPU should be listed, with a Driver Version of at least 525.60.13
-   (the minimum for CUDA 12).
+   Your GPU should be listed, with a Driver Version that meets the
+   requirement above: 575 or newer for GeForce cards.
 
 2. Docker is running and you have permission to use it:
 
@@ -141,6 +147,10 @@ wget https://resources.aertslab.org/cistarget/motif2tf/motifs-v10nr_clust-nr.mgi
 ::::
 
 ## The NGC API key module3 needs
+
+module3 also runs on the GPU. NVIDIA's DiffDock NIM needs driver 535.104.05
+or newer, and NVIDIA only lists data-center and professional GPUs as tested
+(see its [support matrix](https://docs.nvidia.com/nim/bionemo/diffdock/latest/support-matrix.html)).
 
 module3 starts NVIDIA's DiffDock NIM container, which needs an NGC API key to
 `docker login` and pull the image. Get a key from the
