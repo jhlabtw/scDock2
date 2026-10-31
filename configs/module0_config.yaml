@@ -5,8 +5,8 @@
 # sample). See run_module0.py's own docstring/quantifyRNA() for what each step does.
 #
 # Concrete, runnable example below: 10x Cell Ranger ARC GRCh38-2020-A reference +
-# the SRR6470906/SRR6470907 example dataset (see examples/toy_dataset/README.md for
-# the one-time download steps). Paths match a manual run under ~/scDock2 and
+# the SRR6470906/SRR6470907 example dataset (see Step 2 of
+# docs/tutorials/forebrain-m0-m3.md for the one-time download steps). Paths match a manual run under ~/scDock2 and
 # ~/kb_python -- adjust to wherever you actually downloaded things.
 
 # ── Reference (`kb ref --workflow nac ...`, built once then reused) ────────────

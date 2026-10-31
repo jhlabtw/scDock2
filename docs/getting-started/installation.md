@@ -29,8 +29,8 @@ conda activate scdock2
 ## Host requirements for module1
 
 There is nothing to install in the conda env for module1's GPU container
-(details in
-[GPU_ENVIRONMENT.md](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/GPU_ENVIRONMENT.md)).
+(it is defined in
+[`docker-compose.gpu.yaml`](https://github.com/jhlabtw/scDock2/blob/main/docker-compose.gpu.yaml)).
 The host just needs:
 
 - `docker` with the compose plugin.

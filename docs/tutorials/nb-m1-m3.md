@@ -59,7 +59,9 @@ Save the data inside the repository, as the commands below do (in
 `data/GSE147766/`). module1 runs in a GPU container that can only see files
 inside the repository, so it can't read data from somewhere else, such as your
 Desktop. (To keep the data elsewhere, set the environment variable
-`SCDOCK_DATA` to that folder.)
+`SCDOCK_DATA` to that folder. If the GPU container is already running, stop
+it first, see
+[Changing `SCDOCK_DATA` needs a container restart](module1.md#things-worth-knowing).)
 
 ```bash
 mkdir -p data/GSE147766/geo_raw

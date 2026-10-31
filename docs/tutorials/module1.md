@@ -251,6 +251,32 @@ For where these sit in a full pipeline run, see the
   the full-gene shape from `adata.raw` and puts the original raw counts back
   into `.X`, because module2 runs its own normalization and can't take
   already-processed values.
+- **Clusters can differ between runs on large datasets.** Leiden on the GPU
+  is not exactly reproducible, and the difference grows with the number of
+  cells. Two runs with the same data, config and container gave:
+
+  | Cells | Clusters in two runs | Agreement (ARI) |
+  |---|---|---|
+  | 31,115 | 33 and 33 | 1.0000 |
+  | 95,461 | 38 and 38 | 1.0000 |
+  | 208,501 | 42 and 40 | 0.9671 |
+  | 646,275 | 30 and 39 | 0.8582 |
+
+  Below about 100,000 cells the clusters were the same. With several hundred
+  thousand cells, don't treat the number of clusters as exact. If you compare
+  conditions, take them from one clustering rather than from two runs. When a
+  run must be exactly reproducible, set `DR_Cluster_leiden_backend: "cpu"` in
+  the config: the clustering then gives the same result every time, but takes
+  about 30 times longer.
+- **Changing `SCDOCK_DATA` needs a container restart.** The data folder is
+  mounted into the GPU container when the container starts. If the container
+  is already running, setting `SCDOCK_DATA` has no effect until you stop it:
+
+  ```bash
+  docker compose -f docker-compose.gpu.yaml down
+  ```
+
+  The next module1 run starts the container again with the new folder.
 
 ## Next
 

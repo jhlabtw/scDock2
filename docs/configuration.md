@@ -46,6 +46,7 @@ raises an error. For human data, use `Load_QC_species: "human"` and
 | `DR_Cluster_dims` | Number of principal components (PCs) used for clustering. Give an integer to set it yourself, or `"auto"` to pick it with the elbow of the scree curve, which tends to pick a small number. Default `50`. |
 | `DR_Cluster_resolution` | Clustering resolution. A higher resolution gives more clusters. Default `1.0`. |
 | `DR_Cluster_clustering_algorithm` | `leiden` or `louvain`. Default `leiden`. |
+| `DR_Cluster_leiden_backend` | Where Leiden clustering runs. `gpu` (cuGraph) is fast but not exactly reproducible on large datasets; `cpu` (igraph, on the GPU-built graph) gives the same clusters every run but is about 30 times slower for this step. See [Clusters can differ between runs](tutorials/module1.md#things-worth-knowing). Default `gpu`. |
 | `Run_Integration_run_integration` | Turn on Harmony batch correction. Default `false`. |
 | `Markers_Annotation_tissue_type` | The tissue scType scores against. It must match a `tissueType` in `sctype_marker_db.xlsx`. To use your own markers, see [Use your own annotation database](tutorials/module1.md#use-your-own-annotation-database). Default `Kidney`. |
 | `Run_LIANA_resource` | The ligand-receptor resource: `mouseconsensus` for mouse, `consensus` for human. |

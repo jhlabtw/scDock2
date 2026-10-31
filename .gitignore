@@ -20,12 +20,12 @@ env/
 # Docs build output (Sphinx)
 docs/_build/
 
-# Data / outputs (keep toy_dataset tracked, ignore generated results)
+# Data / outputs (ignore generated results)
 outputs/
 results/
 
 # module1 GPU backend (docker-compose.gpu.yaml)
-# ${SCDOCK_DATA} default mount -- your real input data, not toy_dataset
+# ${SCDOCK_DATA} default mount -- your real input data
 /data/
 # ${SCDOCK_OUT} default mount
 /runs/
@@ -37,7 +37,6 @@ results/
 *.pt
 *.pdb
 *.sdf
-!examples/toy_dataset/**
 
 # OS / editor
 .DS_Store

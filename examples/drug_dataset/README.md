@@ -1,15 +1,17 @@
 # drug_dataset
 
-module3 用的 43 個藥物清單，[Neuroblastoma_M1andM3](../Neuroblastoma_M1andM3/README.md) 和
-[Forebrain_M0toM3](../Forebrain_M0toM3/README.md) 兩個範例都用這一份。
+The 43-drug list for module3, used by both the
+[Neuroblastoma_M1andM3](../Neuroblastoma_M1andM3/README.md) and the
+[Forebrain_M0toM3](../Forebrain_M0toM3/README.md) examples.
 
-| 檔案 | 說明 |
+| File | What it is |
 | --- | --- |
-| `cas.txt` | 43 個藥物的 CAS 號碼，一行一個。和原版 scDock 的教學藥單 [`Tutorial/cas.txt`](https://github.com/Andrewneteye4343/scDock/blob/main/Tutorial/cas.txt) 相同，都是常見的上市藥 |
-| `download_sdf.py` | 依 `cas.txt` 從 PubChem 下載每個藥物的 3D 結構（SDF） |
-| `fda_202509/` | FDA 核准藥物的完整藥單（1829 個 CAS），來自原版 scDock，見 [`fda_202509/README.md`](fda_202509/README.md) |
+| `cas.txt` | The CAS numbers of the 43 drugs, one per line. The same list as the original scDock tutorial ([`Tutorial/cas.txt`](https://github.com/Andrewneteye4343/scDock/blob/main/Tutorial/cas.txt)), all common approved drugs. |
+| `download_sdf.py` | Downloads the 3D structure (SDF) of each drug in `cas.txt` from PubChem. |
+| `fda_202509/` | The full list of FDA-approved drugs (1829 CAS numbers) from the original scDock, see [`fda_202509/README.md`](fda_202509/README.md). |
 
-SDF 檔不放進 git，用下面的指令下載（在 repo 根目錄執行，只用 Python 標準庫）：
+The SDF files are not in git. Download them with this command, run from the
+repository root (it only uses the Python standard library):
 
 ```bash
 python examples/drug_dataset/download_sdf.py \
@@ -18,25 +20,27 @@ python examples/drug_dataset/download_sdf.py \
     --info data/drugs/sdf43/drug_info.csv
 ```
 
-最後一行要是 `43/43 downloaded`。產生的檔案：
+The last line should be `43/43 downloaded`. It creates:
 
-| 檔案 | 說明 |
+| File | What it is |
 | --- | --- |
-| `data/drugs/sdf43/<CAS>.sdf` | 每個藥物一個 3D 結構，這個資料夾就是 module3 config 的 `DRUG_FOLDER` |
-| `data/drugs/sdf43/drug_info.csv` | `cas,cid,name` 對照表，要放在藥物資料夾裡 module3 才讀得到。module3 的結果檔名用的是 PubChem CID，用這張表對回藥名 |
+| `data/drugs/sdf43/<CAS>.sdf` | The 3D structure of each drug. This folder is `DRUG_FOLDER` in the module3 config. |
+| `data/drugs/sdf43/drug_info.csv` | A `cas,cid,name` table. It must be inside the drug folder for module3 to find it. module3 names its results with the PubChem CID, and uses this table to map them back to drug names. |
 
-## 換成自己的藥單
+## Use your own drug list
 
-把 `--cas` 換成你自己的檔案即可，格式和原版 scDock 一樣：一行一個 CAS 號碼。下載不到 3D 結構
-的藥物會印出 `[FAIL]`，其他藥物照樣下載。
+Pass your own file to `--cas`. The format is the same as in the original
+scDock: one CAS number per line. A drug with no 3D structure in PubChem prints
+`[FAIL]`, and the other drugs are still downloaded.
 
-有些 CAS 號碼在 PubChem 對到的是鹽類或水合物，沒有 3D 結構。例如 Lisinopril 的
-`83915-83-7` 對到的是 Lisinopril dihydrate。遇到這種情況，腳本會自動改下載它的 parent
-compound（主要的活性成分）。
+Some CAS numbers map to a salt or hydrate in PubChem that has no 3D structure.
+For example, Lisinopril's `83915-83-7` maps to Lisinopril dihydrate. In that
+case the script downloads its parent compound (the main active ingredient)
+instead.
 
-## 43 個藥物
+## The 43 drugs
 
-| CAS | PubChem CID | 藥物 |
+| CAS | PubChem CID | Drug |
 | --- | --- | --- |
 | 103-90-2 | 1983 | Acetaminophen |
 | 28981-97-7 | 2118 | Alprazolam |
@@ -82,5 +86,6 @@ compound（主要的活性成分）。
 | 51-48-9 | 5819 | Thyroxine |
 | 27203-92-5 | 33741 | Tramadol |
 
-`drug_info.csv` 的藥名取自 PubChem 的 compound title，有三個和上表不同：Glimepiride 和
-Doxycycline 顯示的是化學名，Ibuprofen 顯示為 `Ibuprofen, (+-)-`。
+The names in `drug_info.csv` come from PubChem's compound titles, and three of
+them differ from the table above: Glimepiride and Doxycycline appear under
+their chemical names, and Ibuprofen appears as `Ibuprofen, (+-)-`.
