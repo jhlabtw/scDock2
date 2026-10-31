@@ -120,9 +120,6 @@ python scripts/run_pipeline.py --module 1 \
 - `--output_dir`: the folder where module1 saves its results. Choose any
   folder you like.
 
-To run module0 and module1 together, use `--module 0,1` and add
-`--module0_config`. module0's result is then passed to module1 automatically.
-
 ## What module1 does
 
 module1 first starts the GPU container, hands the data and config to it, and
@@ -167,8 +164,6 @@ cell types and markers to it.
 | [ScTypeDB](https://github.com/IanevskiAleksandr/sc-type) | `Adrenal`, `Hippocampus`, `Immune system`, `Intestine` |
 | scDock | `Neuroblastoma`, `breast cancer` |
 | Published studies | `fetal brain` ([Braun 2023](../references.md#module1)), `LUAD_paper` ([Kim 2020](../references.md#module1)) |
-
-The `tissueType` column has the full list of tissue names.
 
 There is no setting for the file's location. The file always has to be
 `scripts/module1/sctype_marker_db.xlsx`, so you edit that file. It is read from
@@ -244,8 +239,6 @@ outputs/run/                            # the --output_dir you gave
 └── pipeline_timing.txt
 ```
 
-- The two `.h5ad` files are the processed scRNA-seq data. They differ in what
-  `.X` holds, see [Things worth knowing](#things-worth-knowing).
 - When you compare two conditions, `liana_res_<group>.csv` and
   `multiGroup_significant_LR.csv` replace the `singleGroup` files.
 
@@ -255,30 +248,16 @@ For where these sit in a full pipeline run, see the
 ## Things worth knowing
 
 - **The GPU container keeps running after module1 finishes.** It sits idle
-  between runs, which lets the next run skip the roughly five minute package
-  install, even when you switch to a different dataset (each run is a fresh
-  process, so nothing from a previous run carries over). See
+  between runs, so the next run skips the roughly five minute package install,
+  even for a different dataset. See
   [Installation](../getting-started/installation.md#host-requirements-for-module1)
   for how to shut it down.
-- **Why two `.h5ad` files?** The container's own output is the
-  log-normalized one (`module1_processed_hvg.h5ad`). To make
-  `module1_processed.h5ad`, module1 takes
-  the full-gene shape from `adata.raw` and puts the original raw counts back
-  into `.X`, because module2 runs its own normalization and can't take
-  already-processed values.
 - **Clusters can differ between runs on large datasets.** Leiden on the GPU
   is not exactly reproducible, and the difference grows with the number of
-  cells. Two runs with the same data, config and container gave:
-
-  | Cells | Clusters in two runs | Agreement (ARI) |
-  |---|---|---|
-  | 31,115 | 33 and 33 | 1.0000 |
-  | 95,461 | 38 and 38 | 1.0000 |
-  | 208,501 | 42 and 40 | 0.9671 |
-  | 646,275 | 30 and 39 | 0.8582 |
-
-  Below about 100,000 cells the clusters were the same. With several hundred
-  thousand cells, don't treat the number of clusters as exact. If you compare
+  cells. With the same data, config and container, two runs gave the same
+  clusters up to about 100,000 cells, but 42 and 40 clusters at 208,501 cells
+  and 30 and 39 clusters at 646,275 cells. With several hundred thousand
+  cells, don't treat the number of clusters as exact, and if you compare
   conditions, take them from one clustering rather than from two runs. When a
   run must be exactly reproducible, set `DR_Cluster_leiden_backend: "cpu"` in
   the config: the clustering then gives the same result every time, but takes

@@ -111,14 +111,8 @@ For where these sit in a full pipeline run, see the
 
 ## Things worth knowing
 
-- **module3 does not use `key_TF_table.csv` automatically.** module3 normally
-  docks the proteins from module1's cell-cell communication results
-  (`docking_protein_list.txt`), even in a full pipeline run. To dock the key
-  TFs instead, save the top ones from `key_TF_table.csv` as module3's
-  `protein_list.txt` and run module3 on its own. See
-  [Docking key TFs from module2](module3.md#docking-key-tfs-from-module2) for
-  the steps. This only works for `species: human`, because module3 looks up
-  human protein structures only.
+- **module3 does not use `key_TF_table.csv` automatically.** To dock the key
+  TFs, see [Docking key TFs from module2](module3.md#docking-key-tfs-from-module2).
 - Step 4 does **not** read RegVelo's output. It recomputes directly from the
   original `module1_processed.h5ad` and the GRN, so
   `adata_regvelo_output.h5ad` is only for you to inspect the trajectory

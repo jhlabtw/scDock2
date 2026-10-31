@@ -287,5 +287,7 @@ structure is skipped, with the reason recorded in `module3_timing.txt`.
 
 ## Next
 
-module3 is the last module. The final docking results are the refined poses
-in `unidock_results/<gene>/local_refined/`.
+module3 is the last module. The final results are the ranking tables in
+`docking_by_protein/`, one `.csv` for each gene, see
+[Check the results](#check-the-results). The refined poses are in
+`unidock_results/<gene>/local_refined/`.
