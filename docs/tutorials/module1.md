@@ -23,11 +23,6 @@ docking. When it finishes you will have:
   module0. module1 reads several file formats, listed in
   [What you need](#what-you-need).
 
-If you start at module1, you can still run module3. But module2 needs
-spliced and unspliced counts (`spliced` and `unspliced` layers, or `mature`
-and `nascent` layers). If your data doesn't have them, module2 stops with
-an error. Only module0 produces them from fastq files.
-
 **Citing the tools:** module1 uses rapids-singlecell, scanpy, the scType method with the scMayoMap marker database, LIANA and Leiden clustering, and optionally Harmony and scVI. See [References](../references.md#module1) for the papers to cite.
 
 ## What you need

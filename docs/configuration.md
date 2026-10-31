@@ -1,7 +1,9 @@
 # Configuration Reference
 
-Each module has its own YAML config in the `configs/` folder. Pass it with
-`--config`, and edit the file to change a module's parameters.
+Each module has its own YAML config in the `configs/` folder. Pass it to
+`run_pipeline.py` with `--module0_config`, `--module1_config`,
+`--module2_config` or `--module3_config`, and edit the file to change a
+module's parameters.
 
 This page lists the settings you are most likely to change. **Every** setting,
 with its type and default value, is documented in the comments of the YAML
