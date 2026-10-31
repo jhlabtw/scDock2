@@ -495,11 +495,12 @@ module2/
 The arrows show the direction each cell is predicted to move in its
 differentiation.
 
-:::{figure} ../_static/forebrain_m0_m3/velocity_embedding_stream_class.png
-:alt: RNA velocity streams on the UMAP, coloured by cell type
+:::{figure} ../_static/forebrain_m0_m3/velocity_embedding_stream_cluster.png
+:alt: RNA velocity streams on the UMAP, coloured by cluster
 :width: 90%
 
-`velocity_embedding_stream_class.png`
+`velocity_embedding_stream_cluster.png`: the velocity streams coloured by the
+32 Leiden clusters from module1.
 :::
 
 :::{figure} ../_static/forebrain_m0_m3/umap_latent_time.png
