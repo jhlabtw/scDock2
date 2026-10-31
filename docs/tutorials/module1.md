@@ -32,7 +32,7 @@ an error. Only module0 produces them from fastq files.
 
 ## What you need
 
-The settings named below (`Load_QC_...`, `Run_LIANA_...`) go in the module1
+The settings named below (`Load_QC_...`) go in the module1
 config, `configs/module1_config.yaml`, which you pass with `--module1_config`
 (see [Step 1](#step-1-set-the-config)). When module0 runs in the same command
 (`--module 0,1`), its result is passed to module1 automatically, and you
@@ -55,17 +55,6 @@ don't need to set `Load_QC_input_files` or `Load_QC_input_type`.
   `Load_QC_counts_layer`. Any embeddings or clusters already stored in your
   `.h5ad` are dropped and recomputed. Other formats, such as Seurat or loom
   files, are not read directly, so convert them to `.h5ad` first.
-- **Sample information (optional)**: a CSV file whose first column is the
-  sample name and whose other columns are added to every cell of that sample,
-  for example a `group` column with the condition of each sample. Set it with
-  `Load_QC_metadata_file`. This is how you tell module1 which samples belong
-  to which condition, so that the cell-cell communication analysis can
-  compare conditions (`Run_LIANA_group_key`, which is `group` by default).
-  The comparison is off in the shipped config: to turn it on, set
-  `Run_LIANA_multigroup: true` and name the two groups in `Run_LIANA_groups`,
-  for example `["Normal", "Tumor"]`.
-  With an `.h5ad` input, the columns can already be in `.obs`, and
-  `Load_QC_sample_key` names the column that identifies the samples.
 - **Docker with the compose plugin, and an NVIDIA GPU** (with its driver and
   the NVIDIA Container Toolkit). module1's analysis runs in a
   container, which module1 starts for you. See the
@@ -88,9 +77,40 @@ can only see files there.
 
 The other defaults are for **mouse kidney** data. For another dataset, change
 `Load_QC_species`, `Run_LIANA_resource` and `Markers_Annotation_tissue_type`
-together. The other settings you may want to change are QC thresholds,
-clustering and batch correction. See the
-[Configuration Reference](../configuration.md#module1).
+together. `Markers_Annotation_tissue_type` must be one of the tissue names in
+the marker database. See
+[Use your own annotation database](#use-your-own-annotation-database) for what
+is in it and how to add your own tissue. The full list of names is the
+`tissueType` column of
+[sctype_marker_db.xlsx](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/sctype_marker_db.xlsx).
+
+**Compare two conditions (optional).** To compare the cell-cell communication
+between two conditions, for example `Normal` and `Tumor`, tell module1 which
+condition each sample belongs to:
+
+1. Make a CSV file whose first column is the sample name. The other columns
+   are added to every cell of that sample. Add a `group` column with the
+   condition of each sample:
+
+   ```text
+   sample,group
+   S1,Normal
+   S2,Normal
+   S3,Tumor
+   ```
+
+2. Set `Load_QC_metadata_file` to the path of this file.
+3. Set `Run_LIANA_multigroup: true`, because the comparison is off in the
+   shipped config, and name the two groups in `Run_LIANA_groups`, for example
+   `["Normal", "Tumor"]`.
+
+`Run_LIANA_group_key` is the column that holds the conditions. It is `group` by
+default, so change it only if your column has another name. With an `.h5ad`
+input, the columns can already be in `.obs`, so you don't need the CSV.
+`Load_QC_sample_key` names the column that identifies the samples.
+
+The other settings you may want to change are QC thresholds, clustering and
+batch correction. See the [Configuration Reference](../configuration.md#module1).
 
 ## Step 2: Run module1
 
@@ -149,9 +169,9 @@ cell types and markers to it.
 | Source | Tissues |
 |---|---|
 | [scMayoMap](https://github.com/chloelulu/scMayoMap) (most of the database) | 28 tissues, such as `kidney`, `brain`, `blood`, `lung`, `liver`, `heart` and `skin` |
-| ScTypeDB | `Adrenal`, `Hippocampus`, `Immune system`, `Intestine` |
-| scDock (added by us) | `Neuroblastoma`, `breast cancer` |
-| Published studies | `fetal brain` (Braun 2023), `LUAD_paper` (Kim 2020) |
+| [ScTypeDB](https://github.com/IanevskiAleksandr/sc-type) | `Adrenal`, `Hippocampus`, `Immune system`, `Intestine` |
+| scDock | `Neuroblastoma`, `breast cancer` |
+| Published studies | `fetal brain` ([Braun 2023](../references.md#module1)), `LUAD_paper` ([Kim 2020](../references.md#module1)) |
 
 The `tissueType` column has the full list of tissue names.
 

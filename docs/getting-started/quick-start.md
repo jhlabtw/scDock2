@@ -104,18 +104,6 @@ python scripts/run_pipeline.py \
     --output_dir outputs/run
 ```
 
-## Options of run_pipeline.py
-
-| Flag | Meaning |
-|---|---|
-| `--module` | Which modules to run, for example `--module 0 1 2 3` or `--module 1,2`. Default: all four. They always run in 0→1→2→3 order, whatever order you type. |
-| `--module0_config` | Required if module0 is selected. |
-| `--module1_config` | Optional when module0 also runs in the same invocation (module1's own defaults are used if you leave it out). Required when module1 is the first selected module, to supply `Load_QC_input_files` and `Load_QC_input_type`. |
-| `--module2_config` | Required if module2 is selected. |
-| `--module3_config` | Required if module3 is selected. It always supplies `NGC_API_KEY` and `DRUG_FOLDER`, and `PROJECT_FOLDER` too unless module1 also runs in the same invocation. |
-| `--output_dir` | Required. The base folder for every module's output. |
-| `-v` / `--verbose` | Passed through to each step. |
-
 ## Output layout
 
 After `run_pipeline.py` finishes, `--output_dir` contains the files below, for
@@ -155,13 +143,6 @@ the modules that ran. To see what to expect in each module's results, read
 └── pipeline_timing.txt
 ```
 
-- `module1_processed.h5ad` and `module1_processed_hvg.h5ad` carry the *same*
-  clustering/annotation/UMAP in `.obs`/`.obsm`. They only differ in what `.X`
-  (and the gene set) holds: module2's `GRNinference.py` and
-  `KeyTFidentification.py` read the raw-count file, and `processDataAddGRN.py`
-  reads the HVG file, which already has PCA/neighbors/UMAP computed. See the
-  [Module 1 Tutorial](../tutorials/module1.md#check-the-results)
-  for why.
 - module3's `protein_list.txt` is a **copy**, so the original
   `docking_protein_list.txt` stays in `module1_processed_gpu_extras/` and you
   can always check which proteins were selected for docking. It is only

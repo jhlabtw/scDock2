@@ -16,8 +16,6 @@ To cite scDock2 itself, see the [Citation](index.md#citation) section.
   kb-python for quantifying bulk, single-cell and single-nucleus RNA-seq.
   *Nature Protocols* 20, 587–607 (2025).
   [doi:10.1038/s41596-024-01057-0](https://doi.org/10.1038/s41596-024-01057-0).
-  (This is the published version of the preprint that the kb-python README
-  asks you to cite, [doi:10.1101/2023.11.21.568164](https://doi.org/10.1101/2023.11.21.568164).)
 - Melsted P, Booeshaghi AS, Liu L, et al. Modular, efficient and
   constant-memory single-cell RNA-seq preprocessing. *Nature Biotechnology*
   39, 813–818 (2021).
@@ -53,6 +51,15 @@ lists:
   cell-type identification using specific marker combinations from
   single-cell transcriptomic data. *Nature Communications* 13 (2022).
   [doi:10.1038/s41467-022-28803-w](https://doi.org/10.1038/s41467-022-28803-w).
+- Braun E, Danan-Gotthold M, Borm LE, et al. Comprehensive cell atlas of the
+  first-trimester developing human brain. *Science* 382, eadf1226 (2023).
+  [doi:10.1126/science.adf1226](https://doi.org/10.1126/science.adf1226).
+  The `fetal brain` tissue comes from this paper.
+- Kim N, Kim HK, Lee K, et al. Single-cell RNA sequencing demonstrates the
+  molecular and cellular reprogramming of metastatic lung adenocarcinoma.
+  *Nature Communications* 11, 2285 (2020).
+  [doi:10.1038/s41467-020-16164-1](https://doi.org/10.1038/s41467-020-16164-1).
+  The `LUAD_paper` tissue comes from this paper.
 
 **LIANA** (cell-cell communication). The LIANA repository asks you to cite
 both papers:
@@ -190,3 +197,17 @@ publication. Its recommended citation is "RDKit: Open-source cheminformatics.
 https://www.rdkit.org", and it also recommends giving the DOI of the version
 you used, which you can look up at
 [doi:10.5281/zenodo.591637](https://doi.org/10.5281/zenodo.591637).
+
+## Example datasets
+
+The two example datasets come from published studies. If you use them, please
+cite them.
+
+- Verhoeven BM, Mei S, Olsen TK, et al. The immune cell atlas of human
+  neuroblastoma. *Cell Reports Medicine* 3, 100657 (2022).
+  [doi:10.1016/j.xcrm.2022.100657](https://doi.org/10.1016/j.xcrm.2022.100657).
+  This is the data of [NB_M1+M3](tutorials/nb-m1-m3.md).
+- La Manno G, Soldatov R, Zeisel A, et al. RNA velocity of single cells.
+  *Nature* 560, 494–498 (2018).
+  [doi:10.1038/s41586-018-0414-6](https://doi.org/10.1038/s41586-018-0414-6).
+  This is the data of [Forebrain_M0toM3](tutorials/forebrain-m0-m3.md).

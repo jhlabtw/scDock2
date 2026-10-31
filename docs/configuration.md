@@ -7,12 +7,8 @@ This page lists the settings you are most likely to change. **Every** setting,
 with its type and default value, is documented in the comments of the YAML
 file itself. Each section below links to that file on GitHub.
 
-| Module | Config file | Required? |
-|---|---|---|
-| module0 | [`configs/module0_config.yaml`](https://github.com/jhlabtw/scDock2/blob/main/configs/module0_config.yaml) | Yes |
-| module1 | [`configs/module1_config.yaml`](https://github.com/jhlabtw/scDock2/blob/main/configs/module1_config.yaml) | No. Without it, module1 uses its built-in defaults (mouse, kidney). |
-| module2 | [`configs/module2_config.yaml`](https://github.com/jhlabtw/scDock2/blob/main/configs/module2_config.yaml) | Yes |
-| module3 | [`configs/module3_config.yaml`](https://github.com/jhlabtw/scDock2/blob/main/configs/module3_config.yaml) | Yes |
+Only module1 has defaults, which are for mouse kidney data. For module0,
+module2 and module3, you have to set up the config yourself.
 
 ## module0
 
