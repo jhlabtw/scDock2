@@ -19,6 +19,7 @@ RECEPTOR_DOWNLOADER = SCRIPT_DIR / "receptor_download.py"
 DIFFDOCK_RUNNER = SCRIPT_DIR / "diffdock_nim_runner.py"
 EXTRACT_POSE = SCRIPT_DIR / "extract_pose.py"
 UNIDOCK_RUNNER = SCRIPT_DIR / "unidock_runner.py"
+SUMMARIZE_RESULTS = SCRIPT_DIR / "summarize_results.py"
 
 # Shared Slurm nodes have no per-job network namespace, so NIM's default
 # port 8000 can silently collide with another user's service on the same
@@ -337,6 +338,34 @@ def main():
                 )
 
                 print(f"[{gene}] Step 4 completed in {format_duration(unidock_elapsed)}")
+
+
+                # ============================================
+                # Step 5 - Ranking table (a problem here only warns)
+                # ============================================
+
+                print(f"[{gene}] Step 5: Ranking table")
+
+                try:
+                    run_step(
+                        [
+                            sys.executable,
+                            str(SUMMARIZE_RESULTS),
+
+                            "--unidock-output",
+                            str(entry["gene_unidock_output"]),
+
+                            "--drug-folder",
+                            str(drug_folder),
+
+                            "--output",
+                            str(project / "docking_by_protein" / f"{gene}.csv"),
+                        ],
+
+                        f"Ranking table failed at {gene}",
+                    )
+                except GeneStepError as e:
+                    print(f"[{gene}] WARNING: {e}")
 
 
                 # ============================================

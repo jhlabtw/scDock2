@@ -93,7 +93,8 @@ def main():
 
     reg = pd.read_csv(regulon_csv_path, index_col=0)
 
-    reg.index = reg.index.str.extract(r"(\w+)")[0]
+    # 只去掉結尾的 "(+)" / "(-)"；TF 名稱本身可能含 "-"（例如 NKX2-1），不能用 \w+ 截斷
+    reg.index = reg.index.str.replace(r"\([+-]\)$", "", regex=True)
     reg = reg.groupby(reg.index).sum()
 
     reg[reg != 0] = 1

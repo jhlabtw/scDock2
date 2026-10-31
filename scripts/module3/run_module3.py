@@ -158,11 +158,14 @@ def start_diffdock_nim(ngc_api_key: str) -> None:
             "--shm-size", SHM_SIZE,
             "--ulimit", "memlock=-1",
             "--ulimit", "stack=67108864",
-            "-e", f"NGC_API_KEY={ngc_api_key}",
+            # Name only: docker copies the value from its own environment (env= below),
+            # so the key stays out of argv, `ps` and the logged command line.
+            "-e", "NGC_API_KEY",
             "-p", f"{HOST_PORT}:8000",
             DOCKER_IMAGE,
         ],
         check=True,
+        env={**os.environ, "NGC_API_KEY": ngc_api_key},
     )
 
 

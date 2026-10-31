@@ -1,7 +1,23 @@
 # Installation
 
-Everything under `scripts/` is plain source — no `pip install` needed. Just
-install the dependencies and run the `.py` files directly.
+Everything under `scripts/` is plain source, so there is nothing to
+`pip install`. Clone the repository, install the dependencies, and run the
+`.py` files directly.
+
+```bash
+git clone https://github.com/jhlabtw/scDock2.git
+cd scDock2
+```
+
+scDock2 uses two environments:
+
+- **The `scdock2` conda env.** You install it below. It runs
+  `run_pipeline.py` and every module, except module1's analysis.
+- **module1's GPU container.** You don't install anything for it: module1
+  pulls and starts it for you. You only need to prepare the
+  host, see [Host requirements for module1](#host-requirements-for-module1).
+  It is separate because module1's RAPIDS packages (rapids-singlecell, cuML,
+  cuGraph) only ship as a container and conflict with module2's pins.
 
 ## Main environment (module0 / module1 wrapper / module2 / module3)
 
@@ -10,91 +26,146 @@ conda env create -f environment.yml
 conda activate scdock2
 ```
 
-`conda env create -f environment.yml` is the only supported way to install
-the environment for module0/1(wrapper)/2/3. Every package version is pinned
-to a combination that has actually been verified to work (regvelo/scvi-tools/torch
-constrain each other tightly, and loosening any one of them can make the
-whole set unresolvable — see the comments inside the file).
+## Host requirements for module1
 
-## The module1 exception: the GPU analysis container
+There is nothing to install in the conda env for module1's GPU container
+(it is defined in
+[`docker-compose.gpu.yaml`](https://github.com/jhlabtw/scDock2/blob/main/docker-compose.gpu.yaml)).
+The host just needs:
 
-module1's analysis itself runs in a separate environment (see
-[GPU_ENVIRONMENT.md](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/GPU_ENVIRONMENT.md)).
-Besides the conda env above, it also needs `docker` (with the compose plugin)
-and a usable GPU on the host; `run_module1.py` starts the
-`docker-compose.gpu.yaml` container automatically when it runs — there's no
-need to `docker compose up` by hand first.
+- `docker` with the compose plugin.
+- An NVIDIA GPU with a recent enough driver:
+  - **GeForce cards:** driver **575 or newer**.
+  - **Data-center or professional GPUs** (for example H100, A100, L40S or
+    RTX A6000): driver 575 or newer, or a 535, 550, 560, 565 or 570 driver.
+- The [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html),
+  which lets Docker give the container access to the GPU.
 
-This container is **not** shut down automatically once module1 finishes — it
-stays running, idle (`sleep infinity`). That's intentional: an idle container
-doesn't keep holding GPU VRAM, and leaving it running lets the next run skip
-the ~5 minute package-install step. To shut it down manually and release its
+You don't need to install the CUDA Toolkit on the host, because the container
+already includes CUDA. The container uses CUDA 12.9, which needs driver 575 or
+newer. Data-center and professional GPUs can also run it on the older drivers
+listed above, through CUDA forward compatibility, but GeForce cards can't. It
+was verified with driver 565.57.01 on H100 and L40S GPUs. If your driver is
+too old, module1 stops when it starts the container, with an error like
+`unsatisfied condition: cuda>=12.9`.
+
+module1 starts the `docker-compose.gpu.yaml` container for you, so you don't
+need to run `docker compose up` yourself.
+
+The container is **not** shut down when module1 finishes. It stays running
+and idle, so the next run can skip the
+roughly five minute package install. To shut it down and release its
 resources:
 
 ```bash
 docker compose -f docker-compose.gpu.yaml down
 ```
 
+### Check your host
+
+Run these four commands before your first module1 run.
+
+1. The NVIDIA driver can see your GPU:
+
+   ```bash
+   nvidia-smi
+   ```
+
+   Your GPU should be listed, with a Driver Version that meets the
+   requirement above: 575 or newer for GeForce cards.
+
+2. Docker is running and you have permission to use it:
+
+   ```bash
+   docker info
+   ```
+
+   It should print a `Server:` section without errors.
+
+3. The compose plugin is installed:
+
+   ```bash
+   docker compose version
+   ```
+
+   It should print `Docker Compose version v2...`. The old standalone
+   `docker-compose` (v1) doesn't count.
+
+4. Docker can give a container access to the GPU (the NVIDIA Container
+   Toolkit works):
+
+   ```bash
+   docker run --rm --gpus all ubuntu:22.04 nvidia-smi
+   ```
+
+   It should print the same GPU table as step 1, this time from inside a
+   container. The first run pulls the small `ubuntu:22.04` image.
+
 ## Files module2 needs for GRN inference
 
-module2 needs a few GRN-inference files downloaded ahead of time, with their
-paths written into module2's config file. The TF list can be downloaded from
-[SCENICprotocol](https://github.com/aertslab/SCENICprotocol), or you can use
-the example copy already downloaded under `./examples/scenic_dataset`.
+module2 needs three kinds of files for GRN inference, downloaded ahead of
+time: a TF list, cisTarget ranking databases (`.feather`) and a motif
+annotation (`.tbl`). Write their paths into `tf_list_path`, `feathers_path`
+and `motif_path` in `configs/module2_config.yaml`, and set `species` to
+`human` or `mouse` to match. The TF lists are in `./examples/scenic_dataset`
+(`allTFs_hg38.txt` and `allTFs_mm.txt`), or you can download one from
+[SCENICprotocol](https://github.com/aertslab/SCENICprotocol). Download the
+other two from the cisTarget resources, choosing your species. For the human
+files with checksum verification, see
+[Forebrain_M0toM3](../tutorials/forebrain-m0-m3.md#step-3-download-the-grn-files-module2).
 
+::::{tab-set}
+
+:::{tab-item} Human (hg38)
 ```bash
-# Get the GRN inference requirement files
-## Feather file download
+# Feather files (the cisTarget ranking databases)
 wget https://resources.aertslab.org/cistarget/databases/homo_sapiens/hg38/refseq_r80/mc_v10_clust/gene_based/hg38_10kbp_up_10kbp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather
 wget https://resources.aertslab.org/cistarget/databases/homo_sapiens/hg38/refseq_r80/mc_v10_clust/gene_based/hg38_500bp_up_100bp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather
-# Check the file content
+# Checksums, to verify the downloads
 wget https://resources.aertslab.org/cistarget/databases/homo_sapiens/hg38/refseq_r80/mc_v10_clust/gene_based/hg38_10kbp_up_10kbp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather.sha1sum.txt
 wget https://resources.aertslab.org/cistarget/databases/homo_sapiens/hg38/refseq_r80/mc_v10_clust/gene_based/hg38_500bp_up_100bp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather.sha1sum.txt
 
-# .tbl file
+# Motif annotation (.tbl)
 wget https://resources.aertslab.org/cistarget/motif2tf/motifs-v10nr_clust-nr.hgnc-m0.001-o0.0.tbl
 ```
+:::
+
+:::{tab-item} Mouse (mm10)
+```bash
+# Feather files (the cisTarget ranking databases)
+wget https://resources.aertslab.org/cistarget/databases/mus_musculus/mm10/refseq_r80/mc_v10_clust/gene_based/mm10_10kbp_up_10kbp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather
+wget https://resources.aertslab.org/cistarget/databases/mus_musculus/mm10/refseq_r80/mc_v10_clust/gene_based/mm10_500bp_up_100bp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather
+# Checksums, to verify the downloads
+wget https://resources.aertslab.org/cistarget/databases/mus_musculus/mm10/refseq_r80/mc_v10_clust/gene_based/mm10_10kbp_up_10kbp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather.sha1sum.txt
+wget https://resources.aertslab.org/cistarget/databases/mus_musculus/mm10/refseq_r80/mc_v10_clust/gene_based/mm10_500bp_up_100bp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather.sha1sum.txt
+
+# Motif annotation (.tbl)
+wget https://resources.aertslab.org/cistarget/motif2tf/motifs-v10nr_clust-nr.mgi-m0.001-o0.0.tbl
+```
+:::
+
+::::
 
 ## The NGC API key module3 needs
 
-module3 also needs some prep beforehand: it starts NVIDIA's DiffDock NIM
-container, which needs an NGC API key to `docker login`/pull the image.
-Before running module3, get a key from the
-[NGC API key page](https://org.ngc.nvidia.com/account/api-key), then pick one
-of two ways to supply it:
+module3 also runs on the GPU. NVIDIA's DiffDock NIM needs driver 535.104.05
+or newer, and NVIDIA only lists data-center and professional GPUs as tested
+(see its [support matrix](https://docs.nvidia.com/nim/bionemo/diffdock/latest/support-matrix.html)).
 
-- **Environment variable (recommended — the key never lands in a file):**
-  `export NGC_API_KEY=<your key>` before running, and leave
-  `configs/module3_config.yaml`'s `NGC_API_KEY` at its default empty string
-  `""`. `run_module3.py` will read the environment variable automatically.
-- **In the config file:** change `NGC_API_KEY: ""` to
-  `NGC_API_KEY: "<your key>"`. The key then lives in the file in plain text —
-  if this repo is version-controlled or shared, remember not to commit/upload
-  the edited file.
+module3 starts NVIDIA's DiffDock NIM container, which needs an NGC API key to
+`docker login` and pull the image. Get a key from the
+[NGC API key page](https://org.ngc.nvidia.com/account/api-key), then supply
+it in one of two ways:
 
-`NGC_API_KEY` only overrides the environment variable when the config
-actually **has a value set**. An empty string `""` (the default) or the
-placeholder text `<Your API Key>` shown in the comment are both treated as
-unset and fall back to the environment variable.
+- **Environment variable (recommended, so the key never lands in a file):**
+  run `export NGC_API_KEY=<your key>` and leave `NGC_API_KEY` in
+  `configs/module3_config.yaml` as the default empty string `""`.
+- **In the config file:** set `NGC_API_KEY: "<your key>"`. The key is then
+  stored in plain text, so don't commit or share the edited file.
 
-## Hosts without Docker (HPC / Slurm)
-
-Everything above assumes Docker is available. On a cluster where jobs
-already run inside a container (e.g. Slurm + Pyxis) and there is no `docker`
-CLI, module1 and module3 can run without Docker by setting environment
-variables. Without them, the pipeline behaves exactly as described above.
-
-| Variable | Module | Effect |
-|---|---|---|
-| `SCDOCK_MODULE1_CONDA_ENV` | 1 | Run module1's GPU analysis in this pre-installed conda env instead of the Docker container. |
-| `SCDOCK_MODULE3_EXTERNAL_NIM` | 3 | Use a DiffDock NIM you started yourself on the same node, instead of starting one with Docker. |
-| `SCDOCK_DIFFDOCK_NIM_BASE_URL` | 3 | Address of that NIM (default `http://localhost:8000`). |
-| `SCDOCK_M3_PREFETCH` | 3 | `1` overlaps DiffDock with Uni-Dock across genes. Leave off on a single GPU. |
-
-See the "Running without Docker" sections of the
-[Module 1](../tutorials/module1.md) and [Module 3](../tutorials/module3.md)
-tutorials for details.
+An empty string `""` or the placeholder text `<Your API Key>` in the config
+counts as unset, and module3 falls back to the environment variable.
 
 ## Next
 
-Once the environment is installed, head to [Quick Start](quick-start.md).
+Once the environment is installed, head to the [Quick Start](quick-start.md).

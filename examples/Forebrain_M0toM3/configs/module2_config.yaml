@@ -1,0 +1,12 @@
+# module2 config for the Forebrain_M0toM3 example (see ../README.md) -- GRN inference
+# (flashSCENIC) + RegVelo, using the human hg38 SCENIC resources under ./data/scenic.
+# Paths are relative to the scDock2 repo root -- run run_pipeline.py from there.
+tf_list_path: ./data/scenic/allTFs_hg38.txt
+feathers_path:
+  - ./data/scenic/human/hg38_500bp_up_100bp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather
+  - ./data/scenic/human/hg38_10kbp_up_10kbp_down_full_tx_v10_clust.genes_vs_motifs.rankings.feather
+motif_path: ./data/scenic/human/motifs-v10nr_clust-nr.hgnc-m0.001-o0.0.tbl
+species: human
+processing: true # run full QC/normalize/cluster in processDataAddGRN.py
+class_key: cell_type # adata.obs column RegVelo_analysis.py colors its class-level plot by
+# top_n_tfs omitted -- keep all identified TFs

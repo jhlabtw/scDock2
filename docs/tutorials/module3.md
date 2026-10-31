@@ -1,124 +1,291 @@
 # Module 3 — Docking
 
-module3 has two layers, like module1: a **host-side wrapper**
-(`run_module3.py`) that manages the DiffDock NIM container, and the **actual
-docking pipeline** underneath it, which is itself four chained steps.
+module3 takes the candidate proteins found by module1 and docks a library of
+drug molecules against each one, using GPU-accelerated docking. When it
+finishes you will have refined docking poses and scores for every ligand that
+made it through the screen, for each protein.
 
-## Overview
+:::{note}
+**module3 only uses module1's results automatically.** The proteins it docks
+always come from module1's cell-cell communication results
+(`docking_protein_list.txt`), including when you run the full pipeline.
+module3 does **not** use module2's key transcription factors (TFs)
+automatically. To dock the TFs, prepare them as your own `protein_list.txt`
+and run module3 on its own. See
+[Docking key TFs from module2](#docking-key-tfs-from-module2).
+:::
+
+**Citing the tools:** module3 uses UniProt, the PDB, AlphaFold DB, DiffDock, Uni-Dock (with the AutoDock Vina scoring function) and RDKit. See [References](../references.md#module3) for the papers to cite.
+
+## What you need
+
+- **A list of target proteins**: `protein_list.txt`, one gene symbol per line,
+  in the project folder (`PROJECT_FOLDER`). `PROJECT_FOLDER` is module3's
+  working folder: it reads `protein_list.txt` from it and writes all its
+  results into it. When module1 runs in the same `run_pipeline.py` run, this
+  folder is built for you from module1's `docking_protein_list.txt`.
+  Otherwise you prepare the folder yourself.
+  Receptor structures are looked up for **human** proteins only.
+- **A folder of ligands** (`DRUG_FOLDER`): one `.sdf` file per molecule.
+  module3 has no built-in drug list. The repository includes two from the
+  original scDock: 43 common approved drugs, and 1829 FDA-approved drugs. See
+  [The drug list](#the-drug-list).
+- **An NGC API key**, to pull NVIDIA's DiffDock NIM container. See
+  [Installation](../getting-started/installation.md#the-ngc-api-key-module3-needs).
+- **Docker and a GPU**, because module3 starts the DiffDock NIM container for
+  you.
+
+## Step 1: Set the config
+
+Open `configs/module3_config.yaml` and set `DRUG_FOLDER`, plus `NGC_API_KEY`
+(or export it as an environment variable) and `PROJECT_FOLDER` if module1 is
+not part of the run. The `DRUG_FOLDER` and `PROJECT_FOLDER` in the file are
+paths on the author's machine, so replace them. See the
+[Configuration Reference](../configuration.md#module3).
+
+## Step 2: Run module3
+
+```bash
+python scripts/run_pipeline.py --module 3 \
+    --module3_config configs/module3_config.yaml \
+    --output_dir outputs/run
+```
+
+- `--module 3`: run only module3.
+- `--module3_config`: the config file from Step 1. `PROJECT_FOLDER` and
+  `DRUG_FOLDER` come from it.
+- `--output_dir`: required by `run_pipeline.py`. When module3 runs alone, its
+  results go in `PROJECT_FOLDER`, and `--output_dir` only gets
+  `pipeline_timing.txt`.
+
+To run module1 and module3 together, use `--module 1,3` and add
+`--module1_config`. module3's project folder is then built for you at
+`outputs/run/module3/`, and you don't set `PROJECT_FOLDER`.
+
+module3 manages the DiffDock NIM container for you:
+
+1. Runs `docker login nvcr.io` with your `NGC_API_KEY`.
+2. Starts the DiffDock NIM container if it isn't already running. If it is
+   already up, it is reused, so you don't pay the model-load time again.
+3. Waits for the container to report that it is ready.
+4. Runs the docking pipeline, see [What module3 does](#what-module3-does).
+5. Stops the container afterward, to release its GPU memory. This happens
+   even if step 4 fails.
+
+The first run takes longer: Docker has to download the DiffDock NIM image, and
+the model then has to load. module3 waits up to 30 minutes for the container to
+be ready, and stops with an error if it isn't.
+
+## What module3 does
+
+The docking pipeline first downloads a receptor structure for every protein,
+then docks the ligands against one protein at a time in three stages. It
+works as a funnel: a coarse, fast pass over every ligand, then a more
+expensive, focused refinement of only the best ones.
+
+1. **Receptor download.** For each gene symbol in `protein_list.txt`, looks it
+   up in UniProt and prefers an experimentally solved PDB structure in which a
+   single chain covers at least 80% of the protein. If several qualify, it
+   takes the one with the highest coverage, then the best resolution. If none
+   qualifies, it falls back to an AlphaFold DB predicted model.
+2. **Blind docking with DiffDock NIM.** Sends the ligands in `DRUG_FOLDER` to
+   DiffDock NIM in batches (30 per batch by default), and asks for 10 poses per
+   ligand by default. Batches that were already completed are skipped, so an
+   interrupted run can resume.
+3. **Pose selection.** Takes each ligand's top-ranked pose and its confidence
+   score, sorts the ligands by confidence, and keeps only the top 20%.
+4. **Local refinement with Uni-Dock.** For each surviving pose, builds a search
+   box centered on where DiffDock placed it, and refines the pose on the GPU
+   with Uni-Dock, using the Vina scoring function. This searches around the
+   predicted binding site instead of the whole protein.
+
+Stages 2 to 4 run for one protein after another. A protein that fails (no
+structure found, more than one PDB file, or a failure in stages 2 to 4) is
+**skipped**, and the remaining proteins keep running. module3 only exits with
+an error if every protein fails, or if the receptor download itself fails.
+
+## The drug list
+
+module3 docks every `.sdf` file in `DRUG_FOLDER`, so you can dock any set of
+molecules.
+
+**The 43 drugs in the repository.** `examples/drug_dataset/cas.txt` lists the
+CAS numbers of 43 common approved drugs, the same list as the original scDock
+tutorial. Download their structures from PubChem with:
+
+```bash
+python examples/drug_dataset/download_sdf.py \
+    --cas examples/drug_dataset/cas.txt \
+    --out data/drugs/sdf43 \
+    --info data/drugs/sdf43/drug_info.csv
+```
+
+The last line should be `43/43 downloaded`. Then set `DRUG_FOLDER` to
+`data/drugs/sdf43`.
+
+**The FDA-approved drug list.** `examples/drug_dataset/fda_202509/fda.txt`
+lists 1829 FDA-approved drugs, as the CAS numbers of their parent compounds
+(the main active ingredient). It comes from the original scDock and is based
+on the FDA Drugs Database of September 2025. Download their structures the
+same way:
+
+```bash
+python examples/drug_dataset/download_sdf.py \
+    --cas examples/drug_dataset/fda_202509/fda.txt \
+    --out data/drugs/fda \
+    --info data/drugs/fda/drug_info.csv
+```
+
+Then set `DRUG_FOLDER` to `data/drugs/fda`. Keep in mind:
+
+- The download takes half an hour or more, because PubChem limits how fast
+  you can request. If it is interrupted, it starts over, and `drug_info.csv`
+  is only written at the end.
+- Drugs that have no 3D structure in PubChem are printed as `[FAIL]` and
+  skipped, so the last line won't say `1829/1829` and the command ends with an
+  error code. This is expected.
+- Docking over forty times as many drugs takes much longer than the 43-drug
+  list.
+
+**Your own list of CAS numbers.** Write a text file with one CAS number per
+line, and download the structures the same way:
+
+```bash
+python examples/drug_dataset/download_sdf.py \
+    --cas my_drugs.txt \
+    --out data/drugs/my_sdf \
+    --info data/drugs/my_sdf/drug_info.csv
+```
+
+It writes `<CAS>.sdf` for every drug in `--out`, and a `cas,cid,name` table
+(`drug_info.csv`) next to them. A drug that has no 3D structure in PubChem is
+printed as `[FAIL]`, and the other drugs are still downloaded. Some CAS numbers map to a salt or a
+hydrate that has no 3D structure, and then the script downloads the parent
+compound (the main active ingredient) instead.
+
+**Your own `.sdf` files.** Put one `.sdf` file per molecule in a folder. The file
+names don't matter. If a file holds more than one molecule, only the first one
+is used.
+
+Then set `DRUG_FOLDER` in `configs/module3_config.yaml` to the folder. The
+folder can be anywhere on your machine, not only inside the repository.
+
+The results name each drug by the **first line (the title) of its `.sdf`
+record**, not by the file name. In the files from PubChem the title is the
+PubChem CID, which is why the results are named like `1983_rank1_out.sdf`. Give
+your own molecules a unique title so you can tell the results apart. If a title
+is empty, module3 uses the batch file name and the position instead.
+
+**Getting the drug names back.** Because the results use the title, not the drug
+name, you need a table that links the two. The `drug_info.csv` that the
+download script writes (columns `cas,cid,name`) is that table, and
+module3 reads it to put the drug names into the ranking tables in
+`docking_by_protein/`. Keep it in the drug folder, next to the `.sdf` files, and
+name it `drug_info.csv`. If you bring your own `.sdf` files, make this file
+yourself. It needs the columns `cid`
+and `name`, where `cid` is the title of each `.sdf`. Without it, the tables show
+the title instead of the drug name.
+
+## Check the results
+
+The results are saved in your project folder: `PROJECT_FOLDER` when module3
+runs alone, or `<output_dir>/module3/` when module1 runs in the same command.
 
 ```text
-┌───────────────────────────────────────────────┐
-│ run_module3.py (host, wrapper)                  │
-│  docker login → start/reuse the DiffDock NIM     │
-│  container → wait for /v1/health/ready →          │
-│  call run_m3.py → stop the container afterward     │
-│  (unless --keep-container is passed)                │
-└───────────────────────┬────────────────────────┘
-                         ▼
-┌───────────────────────────────────────────────┐
-│ m3main_script/run_m3.py (the real docking flow)  │
-│                                                 │
-│  Step 1: receptor_download.py  ← runs once        │
-│    for each gene in protein_list.txt → download     │
-│    a receptor structure                               │
-│                                                 │
-│  For each gene folder under protein/, loop:           │
-│    Step 2: diffdock_nim_runner.py                       │
-│    Step 3: extract_pose.py                                │
-│    Step 4: unidock_runner.py                                │
-└───────────────────────────────────────────────┘
+<PROJECT_FOLDER>/
+├── protein_list.txt          # your list of proteins
+├── protein/
+│   ├── <gene>/               # the receptor structure of each gene
+│   ├── download_summary.csv
+│   └── failed_downloads.csv
+├── diffdock_results/
+│   └── <gene>/
+│       ├── run.log
+│       ├── batch/            # DiffDock's raw output (batch_000001.json, ...)
+│       └── top20_rank1/      # the ligands that were kept
+├── unidock_results/
+│   └── <gene>/
+│       └── local_refined/    # <CID>_rank1_out.sdf (the refined pose) and
+│                             #   <CID>_rank1_score.txt (the affinity)
+├── docking_by_protein/
+│   └── <gene>.csv            # the final results: a ranking table of the drugs
+│                             #   of each gene (drug, unidock_affinity_kcal_mol)
+└── module3_timing.txt
 ```
 
-## Step by step
+The file names in `local_refined/` use the PubChem CID of the drug. The tables
+in `docking_by_protein/` collect them for you: one `.csv` for each gene, with one
+row per drug and two columns, the drug name and `unidock_affinity_kcal_mol`,
+sorted from the most negative (the strongest predicted binding) to the least.
+For every file in more detail, see the
+[outputs section](nb-m1-m3.md#expected-results) of the NB_M1+M3 example.
 
-| Step | Script | What it does |
-|---|---|---|
-| **1. Receptor download** | `receptor_download.py` | Reads each gene symbol from `protein_list.txt` → queries UniProt (human only, `ORGANISM_ID=9606`) → prefers an experimentally solved PDB structure with coverage **≥ 80%** (`MIN_COVERAGE=0.80`), picking the best one; falls back to an **AlphaFold DB** predicted model when no PDB qualifies. Saves to `protein/<gene>/*.pdb` and writes a summary CSV recording whether each gene used a PDB or AlphaFold. |
-| **2. DiffDock NIM batch docking** | `diffdock_nim_runner.py` | For each gene: batches every `.sdf` ligand in `DRUG_FOLDER` (30 per batch by default, `--batch-size`) and submits them to DiffDock NIM's HTTP API (`/molecular-docking/diffdock/generate`), requesting 10 poses per ligand by default (`--num-poses`). Existing, valid batch JSON files are skipped (resumable), and each batch's raw response is saved as `batch_NNNNNN.json`. |
-| **3. Extract top 20% poses** | `extract_pose.py` | Takes each ligand's **rank-1 pose** (its highest-confidence pose) and `position_confidence` from every batch JSON; after validating the format, sorts by confidence **highest first**, keeps only the **top 20%** (`TOP_PERCENT=0.20`), writes each as `<ligand_id>_rank1.sdf`, and outputs a ranked CSV — all into `top20_rank1/`. |
-| **4. Uni-Dock local refinement** | `unidock_runner.py` | Converts the receptor PDB to `.pdbqt` with `unidocktools proteinprep`, prepares ligands with `unidocktools ligandprep`; for each surviving DiffDock pose, computes a **local search box** centered on that pose's coordinates (refining around the binding site DiffDock already predicted, not a blind search of the whole protein); then runs GPU `unidock --local_only --scoring vina --num_modes 1` in batches for local refinement, producing a final, locally-optimized pose and Vina score per ligand. |
+For where the project folder sits in a full pipeline run, see the
+[Output Layout](../getting-started/quick-start.md#output-layout).
 
-Each gene runs the full step 2→3→4 loop independently, one after another;
-only step 1 (receptor download) fetches every gene at once. (Setting
-`SCDOCK_M3_PREFETCH=1` overlaps the next gene's DiffDock with the current
-gene's steps 3–4 — see "Running without Docker" below for when that's
-worth it.)
 
-## Worth noting
+## Docking key TFs from module2
 
-- Steps 2→3→4 form a funnel: DiffDock does a coarse pass (blind search +
-  scoring) over every ligand, and only the top 20% by confidence go on to the
-  more expensive, locally-focused GPU refinement in Uni-Dock — this avoids
-  paying for local optimization on every single ligand.
-- A gene that fails — no PDB or AlphaFold structure found, more than one PDB
-  file, or any of steps 2–4 failing — is **skipped**, and the remaining genes
-  keep running. Skipped genes and the reason for each are printed at the end
-  and written to the timing summary. module3 only exits with an error if
-  **every** gene fails (or if step 1, the receptor download, fails).
+By default module3 docks the proteins from module1's cell-cell communication
+results. But `protein_list.txt` is just a list of gene symbols, so you can
+also dock the key transcription factors (TFs) that module2 ranks in
+`key_TF_table.csv`. To do that:
 
-## Running it
+1. **Make a project folder** that contains a `protein_list.txt` built from
+   the key TF table. The first column of `key_TF_table.csv` is `gene_name`,
+   sorted from the most to the least important TF, so you can take the top
+   20 like this:
 
-`run_module3.py` is the entry point normally used (it manages the container
-for you):
+   ```bash
+   mkdir -p my_tf_project
+   cut -d, -f1 outputs/run/module2/04_key_tf_identification/key_TF_table.csv \
+       | tail -n +2 | head -20 > my_tf_project/protein_list.txt
+   ```
 
-```bash
-python scripts/module3/run_module3.py --config configs/module3_config.yaml
-```
+   Change `20` to however many TFs you want to dock. If you also want the
+   proteins from module1, append its list to the file:
 
-What it does, so you don't have to set the container up by hand:
+   ```bash
+   cat outputs/run/module1_processed_gpu_extras/docking_protein_list.txt \
+       >> my_tf_project/protein_list.txt
+   ```
 
-1. `docker login nvcr.io` using `NGC_API_KEY` (from `--config`, or the
-   `NGC_API_KEY` environment variable).
-2. Starts the DiffDock NIM container if it isn't already running (a no-op,
-   not a restart, if it's already up — avoids paying model-load time every
-   run).
-3. Waits for the container's `/v1/health/ready` to report ready.
-4. Runs `m3main_script/run_m3.py --project PROJECT_FOLDER --drug-folder DRUG_FOLDER`.
-5. Stops the DiffDock NIM container afterward, releasing its GPU VRAM — this
-   runs even if step 4 fails. Pass `--keep-container` to skip this (e.g. if
-   you're about to run module3 again right away and want to skip re-paying
-   the model-load time); note that leaving it running risks GPU OOM in
-   later module1/module2 GPU work, or another module3 run, on a single-GPU
-   machine.
+2. **Point module3 at that folder.** Set `PROJECT_FOLDER` in
+   `configs/module3_config.yaml` to `my_tf_project`.
 
-`PROJECT_FOLDER`/`DRUG_FOLDER` come from `--config` by default;
-`--project`/`--drug-folder` override them on the command line.
+3. **Run module3 on its own**, as described above:
 
-## Running without Docker (HPC / Slurm)
+   ```bash
+   python scripts/run_pipeline.py --module 3 \
+       --module3_config configs/module3_config.yaml \
+       --output_dir outputs/tf_docking
+   ```
 
-On a cluster where jobs already run inside a container (e.g. Slurm + Pyxis)
-there is no `docker` CLI, so `run_module3.py` can't start NIM itself. Start a
-DiffDock NIM instance yourself on the **same node** (e.g. as its own Slurm
-job), then set these before running module3:
+Run module3 separately rather than as part of a full run. When module1 is
+selected in the same `run_pipeline.py` run, the pipeline builds
+`protein_list.txt` itself from module1's list, so it would not use your TF
+list.
 
-| Variable | Default | Effect |
-|---|---|---|
-| `SCDOCK_MODULE3_EXTERNAL_NIM` | unset | Any non-empty value skips `docker login`, starting NIM and stopping it afterward. `NGC_API_KEY` is then not required. |
-| `SCDOCK_DIFFDOCK_NIM_BASE_URL` | `http://localhost:8000` | Where the external NIM listens. Use another port when 8000 may be taken by another user on a shared node. |
-| `SCDOCK_M3_PREFETCH` | `0` | `1` runs the next gene's DiffDock while the current gene runs pose extraction and Uni-Dock. |
+Keep in mind that the same rules apply as for any protein: structures are
+looked up for human genes only, and a TF with no qualifying PDB or AlphaFold
+structure is skipped, with the reason recorded in `module3_timing.txt`.
 
-```bash
-export SCDOCK_MODULE3_EXTERNAL_NIM=1
-export SCDOCK_DIFFDOCK_NIM_BASE_URL=http://localhost:8010
-python scripts/module3/run_module3.py --config configs/module3_config.yaml
-```
+## Things worth knowing
 
-Notes:
-
-- Only change `SCDOCK_DIFFDOCK_NIM_BASE_URL` together with
-  `SCDOCK_MODULE3_EXTERNAL_NIM`. In Docker mode the wrapper always starts its
-  own container on port 8000, so a different URL would make it wait for the
-  wrong address until the 30-minute readiness timeout.
-- Leave `SCDOCK_M3_PREFETCH` off on a single GPU. Prefetching only speeds
-  things up when NIM has its own GPU; on one GPU, NIM and Uni-Dock compete for
-  the same card (risking out-of-memory errors), and because genes overlap,
-  per-gene times no longer add up to the total run time.
-
-## Config reference
-
-See the [Configuration Reference](../configuration.md#module3) for the full
-field list.
+- **The container settings are fixed.** module3 always runs DiffDock NIM on
+  GPU 0 and port 8000, with the image `nvcr.io/nim/mit/diffdock:2.3.0`. There is
+  no setting to change them. On a machine with several GPUs it uses the first
+  one, and if another program is using port 8000, the container can't start.
+- **It docks every folder in `protein/`, not only the genes in
+  `protein_list.txt`.** If you reuse a project folder that was used for other
+  proteins before, those old proteins are docked again. Use a new project
+  folder for each run, or delete the old `protein/` subfolders and their
+  results first.
+- **The run time grows with the number of proteins times the number of drugs.**
+  In [NB_M1+M3](nb-m1-m3.md#step-4-run), 11 proteins and 43 drugs took about 18
+  minutes. A longer drug list takes much longer.
 
 ## Next
 
-See [Output Layout](../outputs.md) for where the final docking results land.
+module3 is the last module. The final docking results are the refined poses
+in `unidock_results/<gene>/local_refined/`.

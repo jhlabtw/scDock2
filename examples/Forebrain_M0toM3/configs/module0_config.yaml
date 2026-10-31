@@ -1,0 +1,42 @@
+# module0 config for the Forebrain_M0toM3 example (see ../README.md).
+# Paths are relative to the scDock2 repo root -- run run_pipeline.py from there.
+reference: # `kb ref --workflow nac ...` -- built on the first run, reused afterwards
+  genome_fasta: ./data/reference/10x_arc_grch38_2020_a_2_0_0/genome.fa
+  gtf: ./data/reference/10x_arc_grch38_2020_a_2_0_0/genes.gtf
+  workflow: nac
+  index_path: ./data/reference/10x_arc_grch38_2020_a_2_0_0/nac_index.idx
+  t2g_path: ./data/reference/10x_arc_grch38_2020_a_2_0_0/t2g.txt
+  cdna_fa: ./data/reference/10x_arc_grch38_2020_a_2_0_0/cdna.fa
+  nascent_fa: ./data/reference/10x_arc_grch38_2020_a_2_0_0/nascent.fa
+  t2c_cdna: ./data/reference/10x_arc_grch38_2020_a_2_0_0/t2c_cdna.txt
+  t2c_nascent: ./data/reference/10x_arc_grch38_2020_a_2_0_0/t2c_nascent.txt
+  tmp_dir: ./outputs/Forebrain_M0toM3/tmp_kb_ref
+  keep_tmp: true
+  verbose: true
+  skip_if_index_exists: true # once nac_index.idx exists, kb ref is skipped
+kb_count: # `kb count --workflow nac --h5ad --cellranger ...` per sample
+  technology: 10xv2
+  workflow: nac
+  filter: bustools
+  sum: total
+  h5ad: true
+  cellranger: true
+  threads: 24
+  memory: 64G
+  keep_tmp: true
+  log_dir: ./outputs/Forebrain_M0toM3/logs
+  samples:
+    - name: SRR6470906
+      output_dir: ./outputs/Forebrain_M0toM3/module0_kb_count/SRR6470906
+      fastqs:
+        - ./data/forebrain/fastq/SRR6470906_S1_L001_R1_001.fastq.gz
+        - ./data/forebrain/fastq/SRR6470906_S1_L001_R2_001.fastq.gz
+        - ./data/forebrain/fastq/SRR6470906_S1_L002_R1_001.fastq.gz
+        - ./data/forebrain/fastq/SRR6470906_S1_L002_R2_001.fastq.gz
+    - name: SRR6470907
+      output_dir: ./outputs/Forebrain_M0toM3/module0_kb_count/SRR6470907
+      fastqs:
+        - ./data/forebrain/fastq/SRR6470907_S1_L001_R1_001.fastq.gz
+        - ./data/forebrain/fastq/SRR6470907_S1_L001_R2_001.fastq.gz
+        - ./data/forebrain/fastq/SRR6470907_S1_L002_R1_001.fastq.gz
+        - ./data/forebrain/fastq/SRR6470907_S1_L002_R2_001.fastq.gz

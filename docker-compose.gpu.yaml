@@ -21,7 +21,9 @@
 #
 # This is the environment scDock2_gpu.py was measured on upstream. The pinned
 # EXTRA_PIP_PACKAGES list is not decoration -- three of those pins exist because the
-# unpinned version breaks. See scripts/module1/GPU_ENVIRONMENT.md before changing any of them.
+# unpinned version breaks. The comments next to the image tag and LD_PRELOAD below explain
+# why; read them before changing any of these. igraph==1.0.0 is the version
+# leidenalg==0.12.0 requires.
 
 services:
   backend:
