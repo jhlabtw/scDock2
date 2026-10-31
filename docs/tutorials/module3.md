@@ -6,12 +6,9 @@ finishes you will have refined docking poses and scores for every ligand that
 made it through the screen, for each protein.
 
 :::{note}
-**module3 only uses module1's results automatically.** The proteins it docks
-always come from module1's cell-cell communication results
-(`docking_protein_list.txt`), including when you run the full pipeline.
-module3 does **not** use module2's key transcription factors (TFs)
-automatically. To dock the TFs, prepare them as your own `protein_list.txt`
-and run module3 on its own. See
+module3 docks the proteins from module1's cell-cell communication results
+(`docking_protein_list.txt`), including when you run the full pipeline. To
+dock module2's key transcription factors (TFs) instead, see
 [Docking key TFs from module2](#docking-key-tfs-from-module2).
 :::
 
@@ -62,15 +59,11 @@ To run module1 and module3 together, use `--module 1,3` and add
 `--module1_config`. module3's project folder is then built for you at
 `outputs/run/module3/`, and you don't set `PROJECT_FOLDER`.
 
-module3 manages the DiffDock NIM container for you:
-
-1. Runs `docker login nvcr.io` with your `NGC_API_KEY`.
-2. Starts the DiffDock NIM container if it isn't already running. If it is
-   already up, it is reused, so you don't pay the model-load time again.
-3. Waits for the container to report that it is ready.
-4. Runs the docking pipeline, see [What module3 does](#what-module3-does).
-5. Stops the container afterward, to release its GPU memory. This happens
-   even if step 4 fails.
+module3 starts the DiffDock NIM container for you (logging in with your
+`NGC_API_KEY`), runs the docking pipeline, see
+[What module3 does](#what-module3-does), and stops the container afterward to
+release its GPU memory. If the container is already running, module3 reuses it,
+so you don't pay the model-load time again.
 
 The first run takes longer: Docker has to download the DiffDock NIM image, and
 the model then has to load. module3 waits up to 30 minutes for the container to
@@ -170,21 +163,16 @@ is used.
 Then set `DRUG_FOLDER` in `configs/module3_config.yaml` to the folder. The
 folder can be anywhere on your machine, not only inside the repository.
 
-The results name each drug by the **first line (the title) of its `.sdf`
-record**, not by the file name. In the files from PubChem the title is the
-PubChem CID, which is why the results are named like `1983_rank1_out.sdf`. Give
-your own molecules a unique title so you can tell the results apart. If a title
-is empty, module3 uses the batch file name and the position instead.
-
-**Getting the drug names back.** Because the results use the title, not the drug
-name, you need a table that links the two. The `drug_info.csv` that the
-download script writes (columns `cas,cid,name`) is that table, and
-module3 reads it to put the drug names into the ranking tables in
-`docking_by_protein/`. Keep it in the drug folder, next to the `.sdf` files, and
-name it `drug_info.csv`. If you bring your own `.sdf` files, make this file
-yourself. It needs the columns `cid`
-and `name`, where `cid` is the title of each `.sdf`. Without it, the tables show
-the title instead of the drug name.
+**Drug names in the results.** The results name each drug by the **first line
+(the title) of its `.sdf` record**, not by the file name. In the files from
+PubChem the title is the PubChem CID, which is why the results are named like
+`1983_rank1_out.sdf`. To show the drug names in the ranking tables in
+`docking_by_protein/`, module3 reads `drug_info.csv` from the drug folder, next
+to the `.sdf` files. The download script writes it (columns `cas,cid,name`). If
+you bring your own `.sdf` files, give each molecule a unique title and make this
+file yourself, with the columns `cid` (the title of the `.sdf`) and `name`.
+Without it, the tables show the title instead of the drug name. If a title is
+empty, module3 uses the batch file name and the position instead.
 
 ## Check the results
 

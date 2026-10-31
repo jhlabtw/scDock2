@@ -44,10 +44,8 @@ be run on its own, or chained in one command with `run_pipeline.py`:
   [NVIDIA DiffDock NIM](https://docs.nvidia.com/nim/bionemo/diffdock/latest/),
   keeps the top poses, and refines them locally with
   [Uni-Dock](https://github.com/dptech-corp/Uni-Dock) on the GPU to produce a
-  ranked list of drug candidates. module3 automatically takes its proteins
-  only from module1's results. To dock the key transcription factors from
-  module2 instead, you prepare them as a protein list yourself and run
-  module3 on its own. See the [Module 3 Tutorial](tutorials/module3.md).
+  ranked list of drug candidates. See the
+  [Module 3 Tutorial](tutorials/module3.md).
 
 ## scDock2's key applications
 

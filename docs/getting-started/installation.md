@@ -42,12 +42,8 @@ The host just needs:
   which lets Docker give the container access to the GPU.
 
 You don't need to install the CUDA Toolkit on the host, because the container
-already includes CUDA. The container uses CUDA 12.9, which needs driver 575 or
-newer. Data-center and professional GPUs can also run it on the older drivers
-listed above, through CUDA forward compatibility, but GeForce cards can't. It
-was verified with driver 565.57.01 on H100 and L40S GPUs. If your driver is
-too old, module1 stops when it starts the container, with an error like
-`unsatisfied condition: cuda>=12.9`.
+already includes CUDA. If your driver is too old, module1 stops when it starts
+the container, with an error like `unsatisfied condition: cuda>=12.9`.
 
 module1 starts the `docker-compose.gpu.yaml` container for you, so you don't
 need to run `docker compose up` yourself.

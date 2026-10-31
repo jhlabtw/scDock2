@@ -38,9 +38,8 @@ clustering resolution and species. See the
 [Configuration Reference](../configuration.md) for the common ones and where
 to find the rest.
 
-`run_pipeline.py` runs module0, module1, module2 and module3 in that order,
-each as its own subprocess so that their heavy, sometimes conflicting
-dependencies stay separate. Between modules it passes the files on for you:
+`run_pipeline.py` runs module0, module1, module2 and module3 in that order.
+Between modules it passes the files on for you:
 
 - module0's `.h5ad` becomes module1's input.
 - module1's two `.h5ad` files become module2's inputs.
@@ -49,8 +48,8 @@ dependencies stay separate. Between modules it passes the files on for you:
   stays in module1's extras folder.
 
 `NGC_API_KEY` and `DRUG_FOLDER` always come from `--module3_config`, never
-from `run_pipeline.py`'s own flags. module3 only receives module1's list,
-never module2's results, even in a full run. To dock module2's key TFs, see
+from `run_pipeline.py`'s own flags. In a full run, module3 only receives
+module1's list, not module2's results. To dock module2's key TFs, see
 [Docking key TFs from module2](../tutorials/module3.md#docking-key-tfs-from-module2).
 
 ## Run only some of the modules
@@ -79,8 +78,6 @@ A few rules apply:
   below).
 - module3 is a special case: it reads **module1**'s output, not module2's.
   Selecting `--module 2,3` therefore wires nothing into module3.
-- Nothing checks that a file you set by hand is in the right format, so an
-  error only shows up once that module's script is partway through running.
 
 | If you select | but not | Set this in its config |
 | ------ | ------ | ---- |
@@ -148,12 +145,6 @@ the modules that ran. To see what to expect in each module's results, read
   can always check which proteins were selected for docking. It is only
   created when module1 is in this run's `--module`. module3 reads nothing
   else from `module1_processed_gpu_extras/`.
-- module2's `key_TF_table.csv` is a separate ranking of GRN transcription
-  factors. module3 does **not** use it automatically; module3's target list
-  always comes from module1's LIANA output (see [About scDock2](../index.md)),
-  even in a full run. To dock the key TFs, prepare them as your own protein
-  list and run module3 on its own, see
-  [Docking key TFs from module2](../tutorials/module3.md#docking-key-tfs-from-module2).
 
 ## Next
 
