@@ -276,7 +276,292 @@ results are saved in `outputs/Forebrain_M0toM3`, so you don't set the output in
 the configs. To save them somewhere else, change it here. For the files in it,
 see the [Output Layout](../getting-started/quick-start.md#output-layout).
 
-<!-- TODO: run times, expected results and a file-by-file walkthrough of the outputs. For module1 and module3, link to NB_M1+M3 (nb-m1-m3.md#expected-results) instead of repeating it. -->
+Run times in the reference run:
+
+| Step | Time |
+|---|---|
+| module0 | About 2 h: `kb ref` about 59 min, `kb count` 29 min for SRR6470906 and 34 min for SRR6470907 |
+| module1 | 1 min 45 s for the analysis |
+| module2 | 29 min 3 s: GRN inference 10 min 59 s, attaching the GRN 24 s, RegVelo 17 min 36 s, key TFs 5 s |
+| module3 (8 proteins x 43 drugs) | 26 min 8 s |
+
+`kb ref` only runs the first time. Later runs reuse the index, so module0
+takes about 1 h. The first time you run module1, add about 5 minutes for the
+GPU container to install its packages.
+
+## Expected results
+
+These are the results of the reference run. Your numbers may differ a little:
+Leiden clustering on the GPU, RegVelo and DiffDock all have some randomness, so
+the number of clusters, the number of cells in each cell type, the chosen
+proteins, the order of the key TFs and the drug ranking can all vary slightly.
+module0's counts and the number of cells after QC do not vary, so they should be
+exactly the same, and you can use them to check that you prepared the data
+correctly.
+
+Everything is under `outputs/Forebrain_M0toM3/`:
+
+```text
+outputs/Forebrain_M0toM3/
+├── tmp_kb_ref/                          (kb ref's temporary files)
+├── logs/                                (kb count's logs)
+├── module0_kb_count/                    (kb count's files, one folder per sample)
+├── module0_raw.h5ad
+├── module1_processed.h5ad
+├── module1_processed_hvg.h5ad
+├── module1_processed_gpu_extras/        (all the other module1 files)
+├── module2/                             (all the module2 files)
+├── module3/                             (all the module3 files)
+└── pipeline_timing.txt
+```
+
+`tmp_kb_ref/`, `logs/` and `module0_kb_count/` are in this folder because the
+module0 config points there (Step 5), not because of `--output_dir`.
+
+### module0
+
+- `module0_raw.h5ad` (about 1 GB): the counts of both samples, 13,154 cells
+  (5,410 from SRR6470906 and 7,744 from SRR6470907) x 36,601 genes. The gene
+  names are converted to gene symbols with `t2g.txt`. It has three layers,
+  `mature` (spliced), `nascent` (unspliced) and `ambiguous`, which module2 uses
+  for RNA velocity. `.obs` has `barcode` and `sample`.
+- `module0_kb_count/<SRR>/`: what `kb count` writes for each sample (about 23 GB
+  and 28 GB). `counts_filtered/adata.h5ad` holds the cells that passed
+  bustools' filter, and module0 merges these two files into `module0_raw.h5ad`.
+  `counts_unfiltered/` has the same files before filtering. `output.bus`,
+  `matrix.ec`, `inspect.json` and `kb_info.json` are kb-python's intermediate
+  files and run information.
+- `logs/kb_count_<SRR>.log`: the log of `kb count` for each sample.
+- `tmp_kb_ref/` (about 4 GB): the temporary files of `kb ref`. The index itself
+  is saved next to the reference (Step 1).
+
+Only module0 uses `module0_kb_count/` and `tmp_kb_ref/`. When the run is done,
+you can delete them to free about 55 GB.
+
+### module1
+
+The files are the same as in NB_M1+M3, so see
+[module1 in NB_M1+M3](nb-m1-m3.md#module1) for what each file holds. Two
+differences:
+
+- This example runs LIANA on all cells as one group
+  (`Run_LIANA_multigroup: false`), not as a comparison of two groups. The LIANA
+  files are named `singleGroup` instead of `multiGroup`, and there is one circle
+  plot instead of one per group.
+- The input is an `.h5ad` file from module0, so there is no
+  `adata_raw_counts_full.h5ad`. `module1_processed.h5ad` already holds the raw
+  counts of all genes.
+
+The results:
+
+| Item | Result |
+|---|---|
+| Before and after QC | 13,154 and 12,984 cells (5,323 from SRR6470906 and 7,661 from SRR6470907); 36,601 and 27,691 genes |
+| Clustering | 50 principal components (35.7% of the variance; the scree elbow would have picked PC 7, 20.5%), Leiden resolution 1.0, 32 clusters |
+| Cell types | 18, see below |
+| LIANA | 108,844 interactions in `liana_results.csv`, 6,280 of them significant (`magnitude_rank` < 0.05) in `singleGroup_significant_LR.csv` |
+| Proteins for module3 | 8 |
+
+scType found 18 cell types: Bergmann glial cell 2,399; Pan-gabaergic 2,095;
+GABAergic neuron 1,286; Neuroblast 1,162; Neural stem cell 1,160; Ganglion cell
+817; Glutamatergic neuron 732; Immature neuron 637; Ependymal cell 623;
+Cajal-Retzius cell 575; Neuron 524; Unknown 365; Purkinje neuron 260; Smooth
+muscle cell 112; Olfactory ensheathing glia 87; Oligodendrocyte precursor cell
+60; Microglia cell 53; Endothelial cell 37.
+
+:::{figure} ../_static/forebrain_m0_m3/umap_celltype_sctype.png
+:alt: UMAP coloured by cell type
+:width: 90%
+
+`umap_celltype_sctype.png`: the UMAP coloured by the cell type that scType
+assigned.
+:::
+
+`top20_LR_singleGroup.csv` has the top-ranked pairs. The top 20 pairs, with
+duplicates removed, are these 6 ligand-receptor pairs:
+
+| Source to target | Ligand to receptor |
+|---|---|
+| Oligodendrocyte precursor cell to Neuroblast | NLGN1 to NRXN3 |
+| Neuroblast to Oligodendrocyte precursor cell | NRXN3 to NLGN1 |
+| GABAergic neuron to Immature neuron | DSCAM to DCC |
+| Olfactory ensheathing glia to Oligodendrocyte precursor cell | PTN to PTPRZ1 |
+| Oligodendrocyte precursor cell to Neuroblast | NXPH1 to NRXN3 |
+| Olfactory ensheathing glia to Immature neuron | PTN to PTPRS |
+
+`Circle_plot_all.png` shows which cell types signal to which. Each line is the
+number of significant interactions from one cell type to another.
+
+:::{figure} ../_static/forebrain_m0_m3/Circle_plot_all.png
+:alt: Cell-cell communication network of all cells
+:width: 80%
+
+`Circle_plot_all.png`
+:::
+
+`Signaling_strength_heatmap.png` shows the same network as numbers: each cell is
+the mean `-log10(magnitude_rank)` from a sender (row) to a receiver (column),
+where a higher value is stronger. A `0.00` means no significant interaction, as
+for most senders to Pan-gabaergic cells.
+
+:::{figure} ../_static/forebrain_m0_m3/Signaling_strength_heatmap.png
+:alt: Heatmap of signaling strength between cell types
+:width: 100%
+
+`Signaling_strength_heatmap.png`
+:::
+
+`Bubble_singleGroup_top20.png` and `Bubble_singleGroup_all.png` are bubble plots
+of the top 20 pairs and of all significant pairs. They are very wide, so click
+the plot to open its PDF, where you can zoom in.
+
+:::{figure} ../_static/forebrain_m0_m3/Bubble_singleGroup_top20.png
+:alt: Bubble plot of the top 20 pairs
+:width: 100%
+:target: ../_static/forebrain_m0_m3/Bubble_singleGroup_top20.pdf
+
+`Bubble_singleGroup_top20.png`
+:::
+
+`docking_protein_list.txt`, the input of module3, has these 8 proteins:
+
+```text
+NRXN3, NLGN1, PTN, DCC, DSCAM, NXPH1, PTPRS, PTPRZ1
+```
+
+### module2
+
+module2 runs the four steps described in
+[What module2 does](module2.md#what-module2-does). The files are in
+`outputs/Forebrain_M0toM3/module2/`:
+
+```text
+module2/
+├── 01_grn_inference/
+│   ├── regulon_mat_all_regulons.csv
+│   ├── regulon_mat_processed_all_regulons.parquet
+│   └── GRN_TF_list.txt
+├── 02_process_add_grn/
+│   ├── adata_processed_velo.h5ad
+│   └── umap_leiden.png
+├── 03_regvelo_analysis/
+│   ├── adata_regvelo_output.h5ad
+│   ├── regvelo_model/
+│   │   └── model.pt
+│   └── figures/
+│       ├── umap_cluster.png
+│       ├── umap_latent_time.png
+│       ├── scatter_latent_time.png
+│       ├── velocity_embedding_stream_class.png
+│       └── velocity_embedding_stream_cluster.png
+├── 04_key_tf_identification/
+│   └── key_TF_table.csv
+└── pipeline_timing.txt
+```
+
+#### GRN inference (`01_grn_inference/`)
+
+- `regulon_mat_all_regulons.csv`: flashSCENIC's raw output. Each row is a
+  regulon, a TF with the genes it regulates, named like `E2F2(+)`. Each column
+  is a gene. The reference run found 303 regulons over 24,063 genes. A regulon
+  has between 3 and 2,941 target genes (35 in the middle).
+- `regulon_mat_processed_all_regulons.parquet`: the same network as a square
+  TF/gene matrix, which is the GRN that the next steps use.
+- `GRN_TF_list.txt`: the TFs in the GRN, one per line.
+
+#### Attaching the GRN (`02_process_add_grn/`)
+
+- `adata_processed_velo.h5ad`: 12,984 cells x 543 genes, with the `spliced` and
+  `unspliced` layers that RNA velocity needs, plus `Ms` and `Mu` (their smoothed
+  versions). It keeps module1's clusters, cell types and UMAP. The GRN is in
+  `.uns["skeleton"]`, with the TFs and their targets in `.uns["regulators"]` and
+  `.uns["targets"]`.
+- `umap_leiden.png`: the UMAP coloured by the 32 module1 clusters.
+
+#### RegVelo (`03_regvelo_analysis/`)
+
+- `adata_regvelo_output.h5ad`: `adata_processed_velo.h5ad` plus the RNA velocity
+  results: the `velocity` layer, the latent time of every cell in
+  `.obs["latent_time"]`, and the velocity on the UMAP in
+  `.obsm["velocity_umap"]`.
+- `regvelo_model/model.pt`: the trained RegVelo model.
+- `figures/`: the UMAP coloured by cluster (`umap_cluster.png`) and by latent
+  time (`umap_latent_time.png`), the velocity streams on the UMAP coloured by
+  cell type (`velocity_embedding_stream_class.png`) and by cluster
+  (`velocity_embedding_stream_cluster.png`), and `scatter_latent_time.png`,
+  which shows the latent time on its original scale (0.42 to 4.78 in the
+  reference run). `umap_latent_time.png` scales it to 0 to 1.
+
+The arrows show the direction each cell is predicted to move in its
+differentiation.
+
+:::{figure} ../_static/forebrain_m0_m3/velocity_embedding_stream_class.png
+:alt: RNA velocity streams on the UMAP, coloured by cell type
+:width: 90%
+
+`velocity_embedding_stream_class.png`
+:::
+
+:::{figure} ../_static/forebrain_m0_m3/umap_latent_time.png
+:alt: UMAP coloured by latent time
+:width: 70%
+
+`umap_latent_time.png`: the latent time of each cell, scaled to 0 to 1.
+:::
+
+#### Key TFs (`04_key_tf_identification/`)
+
+- `key_TF_table.csv`: the TFs in the GRN, ranked by how many genes each one
+  regulates. The columns are `gene_name`, `out_degree` (the number of genes the
+  TF regulates), `degrees` (its total number of connections in the GRN) and
+  `average_expression`.
+
+The top 5 in the reference run:
+
+| gene_name | out_degree | degrees |
+|---|---|---|
+| SREBF2 | 2,941 | 2,959 |
+| TFDP2 | 2,044 | 2,072 |
+| FOS | 1,934 | 1,963 |
+| JUN | 1,908 | 1,944 |
+| ZNF148 | 1,703 | 1,728 |
+
+module3 does not dock these TFs automatically. To dock them, see
+[Docking key TFs from module2](module3.md#docking-key-tfs-from-module2).
+
+#### Timing
+
+- `pipeline_timing.txt`: how long each of the four steps took.
+
+### module3
+
+The files are the same as in NB_M1+M3, so see
+[module3 in NB_M1+M3](nb-m1-m3.md#module3) for what each file holds. In the
+reference run:
+
+- 7 of the 8 receptor structures are AlphaFold models. PTN uses an experimental
+  structure from the PDB instead (2N6F, solved by NMR, chain A, residues 33 to
+  168), so `protein/PTN/` has `2N6F.pdb`. `protein/download_summary.csv` lists
+  the source of each one.
+- DiffDock succeeded for all 43 drugs and every protein, so every `dropout.csv`
+  is empty and 43 drugs were ranked.
+- The top 20% of the 43 by DiffDock confidence, which is 9 drugs, were kept and
+  refined with Uni-Dock.
+
+`module3/docking_by_protein/` has 8 tables (one for each protein) with 9 drugs
+each. The top of `PTPRS.csv`, which has the strongest predicted binding of the
+run:
+
+| drug | unidock_affinity_kcal_mol |
+|---|---|
+| Sitagliptin | -7.71 |
+| Loratadine | -6.84 |
+| Furosemide | -6.28 |
+| ... | ... |
+
+In some tables Doxycycline appears under its long chemical name
+(`4-(Dimethylamino)-1,5,10,11,12a-pentahydroxy-...`), because the drug names
+come from PubChem.
 
 ## Next
 
