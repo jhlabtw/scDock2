@@ -1,7 +1,10 @@
 # Forebrain_M0toM3
 
 This example runs **all four modules**, from raw fastq files to docking, on a
-public human embryo forebrain dataset:
+public human embryo forebrain dataset from La Manno G, Soldatov R, Zeisel A,
+et al. RNA velocity of single cells. *Nature* 560, 494–498 (2018).
+[doi:10.1038/s41586-018-0414-6](https://doi.org/10.1038/s41586-018-0414-6).
+In this example:
 
 - **module0** quantifies the fastq files with kb-python and produces both
   mature (spliced) and nascent (unspliced) counts.

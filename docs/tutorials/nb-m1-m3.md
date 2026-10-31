@@ -1,9 +1,12 @@
 # NB_M1+M3
 
 This example runs **module1 and module3 only**, on a public scRNA-seq dataset
-of human neuroblastoma. It starts from downloading the data and ends with a
-table that ranks 43 common drugs by how strongly they are predicted to bind the
-candidate proteins. module0 and module2 are not run.
+of human neuroblastoma from Verhoeven BM, Mei S, Olsen TK, et al. The immune
+cell atlas of human neuroblastoma. *Cell Reports Medicine* 3, 100657 (2022).
+[doi:10.1016/j.xcrm.2022.100657](https://doi.org/10.1016/j.xcrm.2022.100657).
+It starts from downloading the data and ends with a table that ranks 43 common
+drugs by how strongly they are predicted to bind the candidate proteins.
+module0 and module2 are not run.
 
 module1 does QC, clustering and scType annotation, then uses LIANA to compare
 cell-cell communication between high-risk and low-risk tumors, which gives the
