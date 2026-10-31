@@ -334,6 +334,10 @@ would have picked (PC 7). `ElbowPlot_cumvar.png` shows the cumulative variance:
 the 50 components hold 30.0% of it, and the first 7 hold 19.2%. The `.pdf` files
 with the same names hold the same plots.
 
+The number of components was set to 50 in the config, but module1 still draws
+the elbow plots, so you can see where the elbow would have been. This is
+normal.
+
 :::{figure} ../_static/nb_m1_m3/ElbowPlot.png
 :alt: Elbow plot of the PCA
 :width: 70%

@@ -47,9 +47,8 @@ don't need to set `Load_QC_input_files` or `Load_QC_input_type`.
 
   Every stage assumes it holds **raw counts**, not normalized values. If your `.h5ad` stores
   raw counts in a layer instead of `.X`, name that layer with
-  `Load_QC_counts_layer`. Any embeddings or clusters already stored in your
-  `.h5ad` are dropped and recomputed. Other formats, such as Seurat or loom
-  files, are not read directly, so convert them to `.h5ad` first.
+  `Load_QC_counts_layer`. Other formats, such as Seurat or loom files, are
+  not read directly, so convert them to `.h5ad` first.
 - **Docker with the compose plugin, and an NVIDIA GPU** (with its driver and
   the NVIDIA Container Toolkit). module1's analysis runs in a
   container, which module1 starts for you. See the
@@ -83,9 +82,11 @@ is in it and how to add your own tissue. The full list of names is the
 between two conditions, for example `Normal` and `Tumor`, tell module1 which
 condition each sample belongs to:
 
-1. Make a CSV file whose first column is the sample name. The other columns
-   are added to every cell of that sample. Add a `group` column with the
-   condition of each sample:
+1. Prepare a CSV file with one row per sample. The first column is the
+   sample name, and a column named `group` holds the condition of each
+   sample. If you already have a sample information file, you can use it,
+   as long as the condition column is named `group`. All its other columns
+   are added to every cell of that sample. For example:
 
    ```text
    sample,group
@@ -99,10 +100,9 @@ condition each sample belongs to:
    shipped config, and name the two groups in `Run_LIANA_groups`, for example
    `["Normal", "Tumor"]`.
 
-`Run_LIANA_group_key` is the column that holds the conditions. It is `group` by
-default, so change it only if your column has another name. With an `.h5ad`
-input, the columns can already be in `.obs`, so you don't need the CSV.
-`Load_QC_sample_key` names the column that identifies the samples.
+With an `.h5ad` input, the `group` column can already be in `.obs`, so you
+don't need the CSV. `Load_QC_sample_key` names the column that identifies the
+samples.
 
 The other settings you may want to change are QC thresholds, clustering and
 batch correction. See the [Configuration Reference](../configuration.md#module1).
@@ -221,7 +221,8 @@ outputs/run/                            # the --output_dir you gave
 ├── module1_processed_gpu_extras/       # everything else
 │   ├── qc_violin_preQC.png             # figures
 │   ├── qc_violin_postQC.png
-│   ├── ElbowPlot.pdf
+│   ├── ElbowPlot.pdf                   # elbow plots, drawn even if you set
+│   ├── ElbowPlot_cumvar.pdf            #   the number of components yourself
 │   ├── umap_clusters.png
 │   ├── umap_samples.png
 │   ├── umap_celltype_sctype.png
