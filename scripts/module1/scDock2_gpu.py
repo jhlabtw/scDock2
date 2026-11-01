@@ -1147,10 +1147,11 @@ if RUN_LIANA:
                                f"{OUT_DIR}/Bubble_comparison_{g1}vs{g2}_top{_mgN}.pdf")
             # Same selection the top-N bubble draws, so the proteins handed to docking are
             # exactly the ones the figure shows -- not a second ranking computed elsewhere.
-            _sel_mg = select_top_comparison(results[g1], results[g2], g1, g2,
-                                            _mgN, LIANA_COMPARISON)[2]
+            _, _keys_mg, _sel_mg = select_top_comparison(results[g1], results[g2], g1, g2,
+                                                         _mgN, LIANA_COMPARISON)
             if len(_sel_mg):
-                write_docking_inputs(_sel_mg, OUT_DIR, "multiGroup", _mgN, "absd", False)
+                write_docking_inputs(_sel_mg, OUT_DIR, "multiGroup", _mgN, "absd", False,
+                                     lr_rows=_keys_mg)
         else:
             df_all.to_csv(f"{OUT_DIR}/multiGroup_significant_LR.csv", index=False)
             print(f"    [Run_LIANA] {len(groups)} groups (no pairwise diff) -> multiGroup_significant_LR.csv")
@@ -1189,9 +1190,10 @@ if RUN_LIANA:
         _sgN = 20 if LIANA_TOP_N in (None, 0) else int(LIANA_TOP_N)
         _single_bubble(df, None, f"{OUT_DIR}/Bubble_singleGroup_all.pdf")
         _single_bubble(df, _sgN, f"{OUT_DIR}/Bubble_singleGroup_top{_sgN}.pdf")
-        _sel_sg = select_top_single(df, _sgN)[2]
+        _, _keys_sg, _sel_sg = select_top_single(df, _sgN)
         if len(_sel_sg):
-            write_docking_inputs(_sel_sg, OUT_DIR, "singleGroup", _sgN, "magnitude_rank", True)
+            write_docking_inputs(_sel_sg, OUT_DIR, "singleGroup", _sgN, "magnitude_rank", True,
+                                 lr_rows=_keys_sg)
     timings["6_liana"] = time.time() - t5
 else:
     print("[6/6] LIANA skipped (Run_LIANA_run_liana=false)")

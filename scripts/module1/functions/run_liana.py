@@ -267,11 +267,14 @@ def protein_list(sel):
         return out[cols]
 
 
-def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending):
+def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending, lr_rows=None):
         """Write the top-N L-R table and the protein list that goes to docking.
 
         Three files, because the list alone is not traceable:
-          top{N}_LR_{tag}.csv      the L-R pairs behind the list, in the figure's order.
+          top{N}_LR_{tag}.csv      the top-N cell-pair rows behind the list (lr_rows), one row
+                                   per sender->receiver cell-pair, so the same L-R can appear
+                                   in several rows. Falls back to sel (one row per distinct
+                                   L-R) when lr_rows is not given.
                                    ligand/receptor duplicate ligand_complex/receptor_complex
                                    under the names scDock's Vina_Docking.R reads.
           docking_protein_list.csv protein, role, how many of the N pairs it appears in
@@ -279,7 +282,8 @@ def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending):
         """
         import os
         LR = ["ligand_complex", "receptor_complex"]
-        top = sel.sort_values(sort_col, ascending=ascending).reset_index(drop=True)
+        rows = sel if lr_rows is None else lr_rows
+        top = rows.sort_values(sort_col, ascending=ascending, kind="stable").reset_index(drop=True)
         top.insert(0, "rank", range(1, len(top) + 1))
         top["ligand"] = top["ligand_complex"]                # scDock's Vina_Docking.R column names
         top["receptor"] = top["receptor_complex"]
@@ -293,7 +297,8 @@ def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending):
         with open(txt_path, "w") as fh:
             fh.write("".join(f"{p}\n" for p in prot["protein"]))
         n_both = int((prot["role"] == "both").sum())
-        print(f"    [Run_LIANA] top {top_n} L-R pairs ({len(top)} distinct) -> {os.path.basename(lr_path)}")
+        n_lr = len(top[LR].drop_duplicates())
+        print(f"    [Run_LIANA] top {top_n} cell-pair rows ({n_lr} distinct L-R) -> {os.path.basename(lr_path)}")
         print(f"    [Run_LIANA] {len(prot)} unique proteins for docking "
               f"({int((prot['role'] == 'ligand').sum())} ligand, "
               f"{int((prot['role'] == 'receptor').sum())} receptor, {n_both} both) "

@@ -220,8 +220,10 @@ The example configs differ from the default ones in these settings:
 | `Run_Integration_run_integration` | `false` |
 | `Markers_Annotation_tissue_type` | `Neuroblastoma` |
 | `Run_LIANA_resource` | `consensus` |
-| `Run_LIANA_multigroup`, `Run_LIANA_group_key`, `Run_LIANA_groups` | `true`, `risk`, `["Low", "High"]` |
-| `Run_LIANA_comparison_type` | `directional` (keeps only the pairs that are stronger in High) |
+| `Run_LIANA_multigroup` | `true`, to compare two groups (it is `false` in the default config) |
+| `Run_LIANA_group_key` | `risk`, the column of the sample information CSV that holds the group of each sample. The default is `group`, so if your column has another name, like `risk` here, set this to that name |
+| `Run_LIANA_groups` | `["Low", "High"]`, the two groups to compare. The first is the baseline and the second is the group being tested |
+| `Run_LIANA_comparison_type` | `directional`, which keeps only the pairs that are stronger in the second group, High |
 
 ## Step 4: Run
 
@@ -404,18 +406,6 @@ is Intermediate, so it is left out.
 - `multiGroup_significant_LR.csv`: the comparison of Low and High. It has the
   rank scores of both groups, `mag_diff` (the difference between them) and
   `higher_group` (the group where the pair is stronger).
-- `top20_LR_multiGroup.csv`: the top-ranked pairs, with a `rank` column. The
-  top 20 pairs, with duplicates removed, are these 6 ligand-receptor pairs, all
-  stronger in High:
-
-| Source to target | Ligand to receptor |
-|---|---|
-| Unknown to NK cell | B2M to KLRD1 |
-| Schwann cell to Macrophage | VIM to CD44 |
-| Endothelial cell to NK cell | LGALS1 to PTPRC |
-| NK cell to Schwann cell | TGFB1 to ITGB8 |
-| Endothelial cell to Schwann cell | APP to CD74 |
-| NK cell to NK cell | HLA-B to KLRD1 |
 
 `Circle_plot_Low.png` and `Circle_plot_High.png` show which cell types signal to
 which, for each group. Each line is the number of significant interactions
@@ -437,7 +427,8 @@ which, for each group. Each line is the number of significant interactions
 
 `Bubble_comparison_LowvsHigh_all.png` and `Bubble_comparison_LowvsHigh_top20.png`
 are bubble plots of the Low vs High comparison, for all pairs and for the top
-20. They are very wide, so they are too small to read on this page. Click a
+20 interactions. The top 20 plot shows every pair of cell types where those
+ligand-receptor pairs are significant, so it has more than 20 bubbles. They are very wide, so they are too small to read on this page. Click a
 plot to open its PDF, where you can zoom in.
 
 :::{figure} ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_top20.png
@@ -458,9 +449,29 @@ plot to open its PDF, where you can zoom in.
 
 #### The proteins for module3
 
-- `docking_protein_list.csv`: the 11 proteins for module3. The columns are
-  `protein`, `role` (`ligand`, `receptor` or `both`), `n_lr_pairs` and
-  `lr_pairs`.
+- `docking_protein_list.csv`: the proteins for module3. module1 takes the top
+  20 interactions (rows) of the comparison, and `Run_LIANA_multigroup_top_n`
+  in the config sets this number. Each row has a ligand and a receptor, but the
+  same protein appears in many rows, so the duplicates are removed and the list
+  does not have 2 x 20 proteins. Here it has 11. A complex is split into its
+  subunits. The columns are `protein` (the gene name), `role` (`ligand`,
+  `receptor` or `both`), `n_lr_pairs` (in how many different ligand-receptor
+  pairs it appears) and `lr_pairs`:
+
+  | protein | role | n_lr_pairs | lr_pairs |
+  |---|---|---|---|
+  | KLRD1 | receptor | 2 | B2M -> KLRD1; HLA-B -> KLRD1 |
+  | APP | ligand | 1 | APP -> CD74 |
+  | B2M | ligand | 1 | B2M -> KLRD1 |
+  | CD44 | receptor | 1 | VIM -> CD44 |
+  | CD74 | receptor | 1 | APP -> CD74 |
+  | HLA-B | ligand | 1 | HLA-B -> KLRD1 |
+  | ITGB8 | receptor | 1 | TGFB1 -> ITGB8 |
+  | LGALS1 | ligand | 1 | LGALS1 -> PTPRC |
+  | PTPRC | receptor | 1 | LGALS1 -> PTPRC |
+  | TGFB1 | ligand | 1 | TGFB1 -> ITGB8 |
+  | VIM | ligand | 1 | VIM -> CD44 |
+
 - `docking_protein_list.txt`: the same proteins, one gene name per line. This is
   the input of module3:
 

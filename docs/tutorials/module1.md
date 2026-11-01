@@ -98,7 +98,10 @@ condition each sample belongs to:
 2. Set `Load_QC_metadata_file` to the path of this file.
 3. Set `Run_LIANA_multigroup: true`, because the comparison is off in the
    shipped config, and name the two groups in `Run_LIANA_groups`, for example
-   `["Normal", "Tumor"]`.
+   `["Normal", "Tumor"]`. The order matters: the shipped config keeps only the
+   pairs that are stronger in the second group (`Run_LIANA_comparison_type:
+   "directional"`), so here the top pairs are the ones stronger in `Tumor`. To
+   get the pairs stronger in `Normal`, swap the two names.
 
 With an `.h5ad` input, the `group` column can already be in `.obs`, so you
 don't need the CSV. `Load_QC_sample_key` names the column that identifies the
@@ -145,7 +148,7 @@ copies the results back afterwards.
    [Use your own annotation database](#use-your-own-annotation-database).
 6. **Cell-cell communication.** Uses LIANA to find significant
    ligand-receptor pairs between cell types, either over all cells or by
-   comparing two conditions. The top-ranked pairs give
+   comparing two conditions. The top interactions give
    `docking_protein_list.txt`, **which is where module3's target proteins
    come from.**
 
@@ -242,6 +245,12 @@ outputs/run/                            # the --output_dir you gave
 
 - When you compare two conditions, `liana_res_<group>.csv` and
   `multiGroup_significant_LR.csv` replace the `singleGroup` files.
+- module1 takes the top N interactions (rows) and lists them in
+  `top<N>_LR_singleGroup.csv` (or `top<N>_LR_multiGroup.csv`). `N` is
+  `Run_LIANA_top_n` (or `Run_LIANA_multigroup_top_n`) in the config, 20 by
+  default. The same protein can appear in many rows, so the proteins in
+  `docking_protein_list.csv` are listed once, and there are not necessarily 2N
+  of them.
 
 For where these sit in a full pipeline run, see the
 [Output Layout](../getting-started/quick-start.md#output-layout).
@@ -255,14 +264,11 @@ For where these sit in a full pipeline run, see the
   for how to shut it down.
 - **Clusters can differ between runs on large datasets.** Leiden on the GPU
   is not exactly reproducible, and the difference grows with the number of
-  cells. With the same data, config and container, two runs gave the same
-  clusters up to about 100,000 cells, but 42 and 40 clusters at 208,501 cells
-  and 30 and 39 clusters at 646,275 cells. With several hundred thousand
-  cells, don't treat the number of clusters as exact, and if you compare
-  conditions, take them from one clustering rather than from two runs. When a
-  run must be exactly reproducible, set `DR_Cluster_leiden_backend: "cpu"` in
-  the config: the clustering then gives the same result every time, but takes
-  about 30 times longer.
+  cells. With several hundred thousand cells, don't treat the number of
+  clusters as exact, and if you compare conditions, take them from one
+  clustering rather than from two runs. To get the same clustering every time,
+  set `DR_Cluster_leiden_backend: "cpu"` in the config, which takes about 30
+  times longer.
 - **Changing `SCDOCK_DATA` needs a container restart.** The data folder is
   mounted into the GPU container when the container starts. If the container
   is already running, setting `SCDOCK_DATA` has no effect until you stop it:

@@ -250,7 +250,7 @@ The example configs differ from the default ones in these settings:
 |---|---|
 | module0 | `kb count --workflow nac`, `technology: 10xv2`, `filter: bustools`, `sum: total` |
 | module1 | `Load_QC_species: human`, `Markers_Annotation_tissue_type: brain`, 2000 highly variable genes, Leiden resolution 1.0, 50 PCs, no Harmony |
-| module1 | `Run_LIANA_resource: consensus`, top 20 L-R pairs |
+| module1 | `Run_LIANA_resource: consensus`, top 20 interactions |
 | module2 | `species: human`, `processing: true`, `class_key: cell_type`, all TFs kept |
 
 See the [Configuration Reference](../configuration.md) for what each setting
@@ -377,18 +377,6 @@ muscle cell 112; Olfactory ensheathing glia 87; Oligodendrocyte precursor cell
 assigned.
 :::
 
-`top20_LR_singleGroup.csv` has the top-ranked pairs. The top 20 pairs, with
-duplicates removed, are these 6 ligand-receptor pairs:
-
-| Source to target | Ligand to receptor |
-|---|---|
-| Oligodendrocyte precursor cell to Neuroblast | NLGN1 to NRXN3 |
-| Neuroblast to Oligodendrocyte precursor cell | NRXN3 to NLGN1 |
-| GABAergic neuron to Immature neuron | DSCAM to DCC |
-| Olfactory ensheathing glia to Oligodendrocyte precursor cell | PTN to PTPRZ1 |
-| Oligodendrocyte precursor cell to Neuroblast | NXPH1 to NRXN3 |
-| Olfactory ensheathing glia to Immature neuron | PTN to PTPRS |
-
 `Circle_plot_all.png` shows which cell types signal to which. Each line is the
 number of significant interactions from one cell type to another.
 
@@ -412,8 +400,10 @@ for most senders to Pan-gabaergic cells.
 :::
 
 `Bubble_singleGroup_top20.png` and `Bubble_singleGroup_all.png` are bubble plots
-of the top 20 pairs and of all significant pairs. They are very wide, so click
-the plot to open its PDF, where you can zoom in.
+of the top 20 interactions and of all significant pairs. The top 20 plot shows
+every pair of cell types where those ligand-receptor pairs are significant, so it
+has more than 20 bubbles. They are very wide, so click the plot to open its
+PDF, where you can zoom in.
 
 :::{figure} ../_static/forebrain_m0_m3/Bubble_singleGroup_top20.png
 :alt: Bubble plot of the top 20 pairs
@@ -423,7 +413,26 @@ the plot to open its PDF, where you can zoom in.
 `Bubble_singleGroup_top20.png`
 :::
 
-`docking_protein_list.txt`, the input of module3, has these 8 proteins:
+`docking_protein_list.csv` has the proteins for module3. module1 takes the top
+20 interactions (rows) with the smallest `magnitude_rank`, and `Run_LIANA_top_n`
+in the config sets this number. Each row has a ligand and a receptor, but the
+same protein appears in many rows, so the duplicates are removed and the list
+does not have 2 x 20 proteins. Here it has 8. A protein that is a ligand in one
+pair and a receptor in another has the role `both`:
+
+| protein | role | n_lr_pairs | lr_pairs |
+|---|---|---|---|
+| NRXN3 | both | 3 | NLGN1 -> NRXN3; NRXN3 -> NLGN1; NXPH1 -> NRXN3 |
+| NLGN1 | both | 2 | NLGN1 -> NRXN3; NRXN3 -> NLGN1 |
+| PTN | ligand | 2 | PTN -> PTPRS; PTN -> PTPRZ1 |
+| DCC | receptor | 1 | DSCAM -> DCC |
+| DSCAM | ligand | 1 | DSCAM -> DCC |
+| NXPH1 | ligand | 1 | NXPH1 -> NRXN3 |
+| PTPRS | receptor | 1 | PTN -> PTPRS |
+| PTPRZ1 | receptor | 1 | PTN -> PTPRZ1 |
+
+`docking_protein_list.txt`, the input of module3, has the same 8 proteins, one
+per line:
 
 ```text
 NRXN3, NLGN1, PTN, DCC, DSCAM, NXPH1, PTPRS, PTPRZ1

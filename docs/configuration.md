@@ -48,10 +48,10 @@ raises an error. For human data, use `Load_QC_species: "human"` and
 | `Run_Integration_run_integration` | Turn on Harmony batch correction. Default `false`. |
 | `Markers_Annotation_tissue_type` | The tissue scType scores against. It must match a `tissueType` in `sctype_marker_db.xlsx`. To use your own markers, see [Use your own annotation database](tutorials/module1.md#use-your-own-annotation-database). Default `Kidney`. |
 | `Run_LIANA_resource` | The ligand-receptor resource: `mouseconsensus` for mouse, `consensus` for human. |
-| `Run_LIANA_top_n` | Number of top interactions kept. These also become the proteins written to `docking_protein_list.txt`, so this sets how many proteins module3 docks. Default `20`. |
+| `Run_LIANA_top_n` | Number of top interactions (cell-pair rows) kept, written to `top<N>_LR_singleGroup.csv`. The proteins in these rows, with duplicates removed, become `docking_protein_list.txt`, so this sets how many proteins module3 docks, but the number of proteins is not the same as `N`. Default `20`. |
 | `Run_LIANA_multigroup` / `Run_LIANA_group_key` / `Run_LIANA_groups` | Compare two conditions instead of running over all cells, for example `["Normal", "Tumor"]`. |
 | `Run_LIANA_comparison_type` | How the two conditions are compared. `directional` keeps only the pairs that are stronger in the second group of `Run_LIANA_groups` (swap the two names to keep the other side). `absolute` keeps both directions. The shipped config uses `directional`. |
-| `Run_LIANA_multigroup_top_n` | When you compare two conditions, the number of top pairs kept. It plays the role of `Run_LIANA_top_n` in a comparison, so it also sets how many proteins go to `docking_protein_list.txt` and module3. Default `20`. |
+| `Run_LIANA_multigroup_top_n` | When you compare two conditions, the number of top interactions (cell-pair rows) kept, written to `top<N>_LR_multiGroup.csv`. It plays the role of `Run_LIANA_top_n` in a comparison, so it also sets which proteins go to `docking_protein_list.txt` and module3. Default `20`. |
 
 ## module2
 
