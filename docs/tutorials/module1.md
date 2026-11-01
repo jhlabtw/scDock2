@@ -107,6 +107,14 @@ With an `.h5ad` input, the `group` column can already be in `.obs`, so you
 don't need the CSV. `Load_QC_sample_key` names the column that identifies the
 samples.
 
+**What counts as significant (optional).** A cell-cell interaction is
+significant when its `magnitude_rank` is below `Run_LIANA_magnitude_threshold`,
+which is `0.05` by default. A lower value keeps fewer, stronger interactions.
+This decides which interactions are counted in the circle plots and which ones
+can enter the top N, so it also changes the proteins that go to module3. When
+you don't compare conditions, you can also set `Run_LIANA_specificity_threshold`
+to require a `specificity_rank` below it as well.
+
 The other settings you may want to change are QC thresholds, clustering and
 batch correction. See the [Configuration Reference](../configuration.md#module1).
 
@@ -235,9 +243,8 @@ outputs/run/                            # the --output_dir you gave
 │   ├── liana_results.csv               # cell-cell communication
 │   ├── singleGroup_significant_LR.csv
 │   ├── top<N>_LR_singleGroup.csv
-│   ├── Bubble_*.pdf                    # bubble plots, circle plots and heatmap
+│   ├── Bubble_*.pdf                    # bubble plots and circle plots
 │   ├── Circle_plot_*.pdf
-│   ├── Signaling_strength_heatmap.pdf
 │   ├── docking_protein_list.csv        # the proteins for module3
 │   └── docking_protein_list.txt
 └── pipeline_timing.txt

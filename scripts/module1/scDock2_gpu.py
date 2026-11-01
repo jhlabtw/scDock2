@@ -25,7 +25,7 @@ import functions as _common
 from functions import (
     _filter_feature_types, geometric_elbow, _elbow_fig, parse_genes, sctype_score,
     add_centroid_labels, restore_axes, plot_umap, plot_qc_violins,
-    _liana_one, _sig, _circle_counts, _heatmap_celltype, _circle,
+    _liana_one, _sig, _circle_counts, _circle,
     _diff_table, _comparison_bubble, _single_bubble, _reproducibility,
     select_top_comparison, select_top_single, write_docking_inputs, _to_host,
 )
@@ -1172,7 +1172,7 @@ if RUN_LIANA:
         for g in groups:
             _circle(results[g], g, f"{OUT_DIR}/Circle_plot_{g}.pdf",
                     node_order=_nodes, vmax=_vmax, min_edge=_min_edge)
-        print(f"    [Run_LIANA] heatmaps + circle plots saved "
+        print(f"    [Run_LIANA] circle plots saved "
               f"(shared layout, colour 0-{_vmax}, edges with >={_min_edge} significant interactions)")
     else:
         print("[6/6] LIANA single-group...")
@@ -1184,9 +1184,8 @@ if RUN_LIANA:
             sig = _reproducibility(adata, sig, LIANA_REPRO_KEY, LIANA_REPRO_MIN)
         sig.to_csv(f"{OUT_DIR}/singleGroup_significant_LR.csv", index=False)
         print(f"    [Run_LIANA] {len(sig)} significant interactions -> singleGroup_significant_LR.csv")
-        _heatmap_celltype(sig if len(sig) else df, f"{OUT_DIR}/Signaling_strength_heatmap.pdf")
         _circle(sig if len(sig) else df, "all", f"{OUT_DIR}/Circle_plot_all.pdf")
-        print(f"    [Run_LIANA] heatmap + circle plot saved")
+        print(f"    [Run_LIANA] circle plot saved")
         _sgN = 20 if LIANA_TOP_N in (None, 0) else int(LIANA_TOP_N)
         _single_bubble(df, None, f"{OUT_DIR}/Bubble_singleGroup_all.pdf")
         _single_bubble(df, _sgN, f"{OUT_DIR}/Bubble_singleGroup_top{_sgN}.pdf")

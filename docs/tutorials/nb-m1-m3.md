@@ -225,6 +225,13 @@ The example configs differ from the default ones in these settings:
 | `Run_LIANA_groups` | `["Low", "High"]`, the two groups to compare. The first is the baseline and the second is the group being tested |
 | `Run_LIANA_comparison_type` | `directional`, which keeps only the pairs that are stronger in the second group, High |
 
+The example keeps the default definition of a significant interaction: its
+`magnitude_rank` is below `Run_LIANA_magnitude_threshold`, which is `0.05`. You
+can change it. A lower value keeps fewer, stronger interactions, and a higher
+value keeps more. It decides which interactions are counted in the circle
+plots, and which ones can enter the top 20, so it also changes the proteins
+that go to module3.
+
 ## Step 4: Run
 
 ```bash
@@ -408,8 +415,21 @@ is Intermediate, so it is left out.
   `higher_group` (the group where the pair is stronger).
 
 `Circle_plot_Low.png` and `Circle_plot_High.png` show which cell types signal to
-which, for each group. Each line is the number of significant interactions
-(`magnitude_rank` < 0.05) from one cell type to another.
+which, one plot for each group. How to read them:
+
+- **Circles and arrows.** Each circle is a cell type. An arrow goes from the
+  sender cell type to the receiver cell type.
+- **What an arrow means.** Its thickness and colour is the **number** of
+  significant ligand-receptor interactions from that sender to that receiver,
+  counted in that group alone. An interaction is significant when its
+  `magnitude_rank` is below `Run_LIANA_magnitude_threshold` (0.05 by default,
+  and you can change it). It counts interactions, it does not show how strong
+  they are.
+- **Not every arrow is drawn.** A missing arrow does not mean there is no
+  interaction. See `Run_LIANA_circle_min_edge` in the
+  [Configuration Reference](../configuration.md#module1).
+- **The two plots can be compared directly.** They use the same cutoff and the
+  same colour scale.
 
 :::{figure} ../_static/nb_m1_m3/Circle_plot_Low.png
 :alt: Cell-cell communication network of the Low group
@@ -427,9 +447,8 @@ which, for each group. Each line is the number of significant interactions
 
 `Bubble_comparison_LowvsHigh_all.png` and `Bubble_comparison_LowvsHigh_top20.png`
 are bubble plots of the Low vs High comparison, for all pairs and for the top
-20 interactions. The top 20 plot shows every pair of cell types where those
-ligand-receptor pairs are significant, so it has more than 20 bubbles. They are very wide, so they are too small to read on this page. Click a
-plot to open its PDF, where you can zoom in.
+20 interactions. They are very wide, so they are too small to read on this
+page. Click a plot to open its PDF, where you can zoom in.
 
 :::{figure} ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_top20.png
 :alt: Bubble plot of the top 20 differential pairs
@@ -449,14 +468,11 @@ plot to open its PDF, where you can zoom in.
 
 #### The proteins for module3
 
-- `docking_protein_list.csv`: the proteins for module3. module1 takes the top
-  20 interactions (rows) of the comparison, and `Run_LIANA_multigroup_top_n`
-  in the config sets this number. Each row has a ligand and a receptor, but the
-  same protein appears in many rows, so the duplicates are removed and the list
-  does not have 2 x 20 proteins. Here it has 11. A complex is split into its
-  subunits. The columns are `protein` (the gene name), `role` (`ligand`,
-  `receptor` or `both`), `n_lr_pairs` (in how many different ligand-receptor
-  pairs it appears) and `lr_pairs`:
+- `docking_protein_list.csv`: the 11 proteins for module3. module1 takes the
+  top 20 interactions (`Run_LIANA_multigroup_top_n`). The same protein can
+  appear in several of them, so each protein is listed once. The columns are
+  `protein` (the gene name), `role` (`ligand`, `receptor` or `both`),
+  `n_lr_pairs` and `lr_pairs` (the ligand-receptor pairs it is in):
 
   | protein | role | n_lr_pairs | lr_pairs |
   |---|---|---|---|

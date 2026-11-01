@@ -256,6 +256,14 @@ The example configs differ from the default ones in these settings:
 See the [Configuration Reference](../configuration.md) for what each setting
 does.
 
+The example keeps the default definition of a significant interaction: its
+`magnitude_rank` is below `Run_LIANA_magnitude_threshold`, which is `0.05`, and
+`Run_LIANA_specificity_threshold` is not used (`null`). You can change both. A
+lower `magnitude_rank` threshold keeps fewer, stronger interactions, and a
+higher one keeps more. They decide which interactions are counted in the
+circle plot and which ones can enter the top 20, so they also change the
+proteins that go to module3.
+
 ## Step 6: Run
 
 ```bash
@@ -377,8 +385,14 @@ muscle cell 112; Olfactory ensheathing glia 87; Oligodendrocyte precursor cell
 assigned.
 :::
 
-`Circle_plot_all.png` shows which cell types signal to which. Each line is the
-number of significant interactions from one cell type to another.
+`Circle_plot_all.png` shows which cell types signal to which. Each circle is a
+cell type, and each arrow goes from a sender to a receiver. The thickness and
+colour of the arrow is the number of significant ligand-receptor interactions
+from that sender to that receiver (`magnitude_rank` below
+`Run_LIANA_magnitude_threshold`, 0.05 by default). It counts interactions, it
+does not show how strong they are. Every pair of cell types with at least one
+significant interaction gets an arrow. For how to read the circle plots in more
+detail, see [module1 in NB_M1+M3](nb-m1-m3.md#module1).
 
 :::{figure} ../_static/forebrain_m0_m3/Circle_plot_all.png
 :alt: Cell-cell communication network of all cells
@@ -387,23 +401,9 @@ number of significant interactions from one cell type to another.
 `Circle_plot_all.png`
 :::
 
-`Signaling_strength_heatmap.png` shows the same network as numbers: each cell is
-the mean `-log10(magnitude_rank)` from a sender (row) to a receiver (column),
-where a higher value is stronger. A `0.00` means no significant interaction, as
-for most senders to Pan-gabaergic cells.
-
-:::{figure} ../_static/forebrain_m0_m3/Signaling_strength_heatmap.png
-:alt: Heatmap of signaling strength between cell types
-:width: 100%
-
-`Signaling_strength_heatmap.png`
-:::
-
 `Bubble_singleGroup_top20.png` and `Bubble_singleGroup_all.png` are bubble plots
-of the top 20 interactions and of all significant pairs. The top 20 plot shows
-every pair of cell types where those ligand-receptor pairs are significant, so it
-has more than 20 bubbles. They are very wide, so click the plot to open its
-PDF, where you can zoom in.
+of the top 20 interactions and of all significant pairs. They are very wide, so
+click the plot to open its PDF, where you can zoom in.
 
 :::{figure} ../_static/forebrain_m0_m3/Bubble_singleGroup_top20.png
 :alt: Bubble plot of the top 20 pairs
@@ -413,12 +413,10 @@ PDF, where you can zoom in.
 `Bubble_singleGroup_top20.png`
 :::
 
-`docking_protein_list.csv` has the proteins for module3. module1 takes the top
-20 interactions (rows) with the smallest `magnitude_rank`, and `Run_LIANA_top_n`
-in the config sets this number. Each row has a ligand and a receptor, but the
-same protein appears in many rows, so the duplicates are removed and the list
-does not have 2 x 20 proteins. Here it has 8. A protein that is a ligand in one
-pair and a receptor in another has the role `both`:
+`docking_protein_list.csv` has the 8 proteins for module3. module1 takes the
+top 20 interactions (`Run_LIANA_top_n`). The same protein can appear in several
+of them, so each protein is listed once. `role` is `both` when a protein is a
+ligand in one pair and a receptor in another:
 
 | protein | role | n_lr_pairs | lr_pairs |
 |---|---|---|---|

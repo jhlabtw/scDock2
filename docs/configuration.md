@@ -48,10 +48,18 @@ raises an error. For human data, use `Load_QC_species: "human"` and
 | `Run_Integration_run_integration` | Turn on Harmony batch correction. Default `false`. |
 | `Markers_Annotation_tissue_type` | The tissue scType scores against. It must match a `tissueType` in `sctype_marker_db.xlsx`. To use your own markers, see [Use your own annotation database](tutorials/module1.md#use-your-own-annotation-database). Default `Kidney`. |
 | `Run_LIANA_resource` | The ligand-receptor resource: `mouseconsensus` for mouse, `consensus` for human. |
+| `Run_LIANA_magnitude_threshold` | An interaction counts as significant when its `magnitude_rank` is below this value. Default `0.05`. It decides which interactions are counted in the circle plots and which are kept in the significant tables. |
+| `Run_LIANA_specificity_threshold` | Single-group runs only. Besides `magnitude_rank`, also require `specificity_rank` to be below this value. Default `null`, which uses `magnitude_rank` alone. |
+| `Run_LIANA_circle_min_edge` | Which arrows the circle plots draw. An arrow goes from a sender to a receiver cell type, and its thickness is the number of significant interactions. `auto` (the default) draws every arrow in a single-group run, and in a comparison only the arrows at or above the 75th percentile of the two groups together, roughly the busiest quarter, so a missing arrow does not mean no interaction. Give an integer to draw every arrow with at least that many interactions, for example `1` for all. |
 | `Run_LIANA_top_n` | Number of top interactions (cell-pair rows) kept, written to `top<N>_LR_singleGroup.csv`. The proteins in these rows, with duplicates removed, become `docking_protein_list.txt`, so this sets how many proteins module3 docks, but the number of proteins is not the same as `N`. Default `20`. |
 | `Run_LIANA_multigroup` / `Run_LIANA_group_key` / `Run_LIANA_groups` | Compare two conditions instead of running over all cells, for example `["Normal", "Tumor"]`. |
-| `Run_LIANA_comparison_type` | How the two conditions are compared. `directional` keeps only the pairs that are stronger in the second group of `Run_LIANA_groups` (swap the two names to keep the other side). `absolute` keeps both directions. The shipped config uses `directional`. |
+| `Run_LIANA_comparison_type` | Which interactions to keep when you compare two conditions. `directional` keeps only the interactions that are stronger in the second group of `Run_LIANA_groups`. For example, with `["Normal", "Tumor"]` it keeps the ones stronger in `Tumor`, and to keep the ones stronger in `Normal` you swap the two names. `absolute` keeps the interactions that differ in either direction. The shipped config uses `directional`. |
 | `Run_LIANA_multigroup_top_n` | When you compare two conditions, the number of top interactions (cell-pair rows) kept, written to `top<N>_LR_multiGroup.csv`. It plays the role of `Run_LIANA_top_n` in a comparison, so it also sets which proteins go to `docking_protein_list.txt` and module3. Default `20`. |
+
+This table lists only some of module1's settings. module1 has many more. To
+see all of them, with their types and defaults, open
+[`configs/module1_config.yaml`](https://github.com/jhlabtw/scDock2/blob/main/configs/module1_config.yaml)
+on GitHub.
 
 ## module2
 

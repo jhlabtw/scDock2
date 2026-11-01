@@ -44,25 +44,6 @@ def _circle_counts(df):
         return d.groupby(["source", "target"]).size()
 
 
-def _heatmap_celltype(df, path):
-        # sender x receiver signalling strength for a single group
-        import seaborn as sns
-        mat = df.groupby(["source", "target"])["-log10_magnitude_rank"].mean().unstack(fill_value=0)
-        if mat.empty:
-            print(f"    [Run_LIANA] no interactions for {path}; skipped"); return
-        # cell-type names are long, so give each row/column a generous fixed extent and
-        # slant the x labels; otherwise tight_layout squeezes the cells to a few pixels.
-        fig, ax = plt.subplots(figsize=(mat.shape[1] * 1.1 + 4.5, mat.shape[0] * 0.75 + 3.5))
-        sns.heatmap(mat, ax=ax, cmap="YlOrRd", annot=True, fmt=".2f", linewidths=0.3,
-                    square=True, annot_kws={"fontsize": 8},
-                    cbar_kws={"label": "Mean -log10(magnitude_rank)", "shrink": 0.6})
-        ax.set_title("Signaling Strength (sender -> receiver)", fontsize=13, pad=12)
-        ax.set_xlabel("Receiver", labelpad=8); ax.set_ylabel("Sender", labelpad=8)
-        ax.set_xticklabels(ax.get_xticklabels(), rotation=40, ha="right", fontsize=9)
-        ax.set_yticklabels(ax.get_yticklabels(), rotation=0, fontsize=9)
-        savefig(fig, path); plt.close()
-
-
 def _circle(df, label, path, node_order=None, vmax=None, min_edge=None):
         """Circle plot whose edge weight is the NUMBER of significant interactions.
 
