@@ -90,7 +90,7 @@ Run_LIANA_expr_prop: 0.1               # [float] Minimum fraction of a group exp
 Run_LIANA_min_cells: 10                # [integer] Minimum cells per group for that group to be tested. Default 10.
 Run_LIANA_n_perms: 1000                # [integer] Permutations in the significance test. Default 1000.
 Run_LIANA_magnitude_threshold: 0.05    # [float] Keep interactions with magnitude_rank below this. Default 0.05.
-Run_LIANA_specificity_threshold: null  # [float/null] Additionally require specificity_rank below this, in single-group runs and in the comparison of two groups. null = filter on magnitude_rank alone, matching the LIANA+ default. Default null.
+Run_LIANA_specificity_threshold: null  # [float/null] Additionally require specificity_rank below this. null = filter on magnitude_rank alone, matching the LIANA+ default. Default null.
 Run_LIANA_top_n: 20                    # [integer] Number of top interactions (sender-receiver cell-pair rows, strongest first) drawn in the single-group bubble and written to top{N}_LR_singleGroup.csv. The same ligand-receptor pair can fill several rows. The proteins in these rows, with duplicates removed, are written to docking_protein_list.csv/.txt, so N is not the number of proteins. Default 20.
 Run_LIANA_source_labels: null          # [list/null] Restrict to these sender cell types, e.g. ["Mesangial cell"]. null = all. Default null.
 Run_LIANA_circle_min_edge: auto        # [integer/auto] Minimum number of significant interactions before a sender-receiver arrow is drawn in the circle plot. auto keeps the busiest quarter of edges in the multi-group panels and every edge with at least one significant interaction in the single-group plot. An integer overrides both. Default auto.
