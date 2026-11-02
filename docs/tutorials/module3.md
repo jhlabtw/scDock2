@@ -26,8 +26,7 @@ dock module2's key transcription factors (TFs) instead, see
 - **A folder of ligands** (`DRUG_FOLDER`): one `.sdf` file per molecule.
   module3 has no built-in drug list. The repository includes two from the
   original scDock: 43 common approved drugs, and an FDA-approved drug list of
-  1829 CAS numbers (about 1609 of them have a 3D structure in PubChem). See
-  [The drug list](#the-drug-list).
+  1829 CAS numbers. See [The drug list](#the-drug-list).
 - **An NGC API key**, to pull NVIDIA's DiffDock NIM container. See
   [Installation](../getting-started/installation.md#the-ngc-api-key-module3-needs).
 - **Docker and a GPU**, because module3 starts the DiffDock NIM container for
@@ -136,9 +135,9 @@ Then set `DRUG_FOLDER` to `data/drugs/fda`. Keep in mind:
   you can request. If it is interrupted, it starts over, and `drug_info.csv`
   is only written at the end.
 - Drugs that have no 3D structure in PubChem are printed as `[FAIL]` and
-  skipped. About 1609 of the 1829 get a structure, so the last line reads about
-  `1609/1829 downloaded` and the command ends with an error code. This is
-  expected.
+  skipped, so only the drugs that have a 3D structure are kept. The last line
+  then shows fewer than 1829 downloaded, and the command ends with an error
+  code. This is expected.
 - Docking that many drugs takes much longer than the 43-drug list.
 
 **Your own list of CAS numbers.** Write a text file with one CAS number per

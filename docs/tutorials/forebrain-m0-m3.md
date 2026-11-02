@@ -198,8 +198,8 @@ config to the folder (Step 5).
 
 The 43 drugs are only the example. The repository also has the full
 FDA-approved drug list (`examples/drug_dataset/fda_202509/fda.txt`, 1829 CAS
-numbers). If you download that one, about 1609 of them have a 3D structure and
-are docked. To use it, or your own list, see
+numbers). Only the drugs that have a 3D structure in PubChem are kept once
+you download it. To use it, or your own list, see
 [The drug list](module3.md#the-drug-list).
 
 ## Step 5: Copy and edit the configs

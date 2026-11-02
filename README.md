@@ -93,8 +93,15 @@ lists for module2 are in [`examples/`](examples/).
 
 ## How to cite
 
-A citation for scDock2 will be added here. scDock2 builds on many published
-tools, so please also cite the ones behind the modules you ran, listed in
+A citation for scDock2 will be added here. scDock2 rebuilds
+[scDock](https://github.com/Andrewneteye4343/scDock), so please also cite it:
+Huang C-H, Oyang Y-J, Huang H-C, Juan H-F. scDock: streamlining drug discovery
+targeting cell–cell communication via scRNA-seq analysis and molecular docking.
+*Bioinformatics* 42(3), btag103 (2026).
+[doi:10.1093/bioinformatics/btag103](https://doi.org/10.1093/bioinformatics/btag103).
+
+scDock2 also builds on many other published tools. Please cite the ones behind
+the modules you ran, listed in
 [References](https://scdock2.readthedocs.io/en/latest/references.html).
 
 Questions and bug reports are welcome in

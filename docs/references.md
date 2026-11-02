@@ -7,6 +7,15 @@ are shortened to the first authors, so see the DOI link for the full list.
 
 To cite scDock2 itself, see the [Citation](index.md#citation) section.
 
+## scDock
+
+scDock2 rebuilds scDock, so please also cite it.
+
+- Huang C-H, Oyang Y-J, Huang H-C, Juan H-F. scDock: streamlining drug
+  discovery targeting cell–cell communication via scRNA-seq analysis and
+  molecular docking. *Bioinformatics* 42(3), btag103 (2026).
+  [doi:10.1093/bioinformatics/btag103](https://doi.org/10.1093/bioinformatics/btag103).
+
 ## module0
 
 [Module 0](tutorials/module0.md) quantifies raw fastq files with

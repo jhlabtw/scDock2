@@ -31,9 +31,9 @@ python examples/drug_dataset/download_sdf.py \
   least half an hour.
 - If it stops partway, running it again starts from the beginning.
   `drug_info.csv` is only written once all the drugs are done.
-- Drugs with no 3D structure in PubChem print `[FAIL]` and are skipped. About
-  1609 of the 1829 get a structure, so the last line reads about
-  `1609/1829 downloaded`, and the command exits with an error code. This is
+- Drugs with no 3D structure in PubChem print `[FAIL]` and are skipped, so only
+  the drugs that have a 3D structure are kept. The last line then shows fewer
+  than 1829 downloaded, and the command exits with an error code. This is
   expected.
 
 When the download is done, set `DRUG_FOLDER` in the module3 config to
