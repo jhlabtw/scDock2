@@ -151,8 +151,7 @@ and can be deleted.
 
 ## Step 2: Download the 43 drugs
 
-The 43 drugs are the same as in the original scDock tutorial. Their CAS numbers
-are in `examples/drug_dataset/cas.txt`. This command downloads the 3D structure
+The CAS numbers of the 43 drugs are in `examples/drug_dataset/cas.txt`. This command downloads the 3D structure
 (SDF) of each drug from PubChem:
 
 ```bash
@@ -173,7 +172,11 @@ You can save the drugs anywhere, not only inside the repository. Unlike the
 module1 data, they are read by module3 directly, not through a container. Just
 set `DRUG_FOLDER` in the module3 config to the folder (Step 3).
 
-To use your own list of drugs, see [The drug list](module3.md#the-drug-list).
+The 43 drugs are only the example. The repository also has the full
+FDA-approved drug list (`examples/drug_dataset/fda_202509/fda.txt`, 1829 CAS
+numbers). If you download that one, about 1609 of them have a 3D structure and
+are docked. To use it, or your own list, see
+[The drug list](module3.md#the-drug-list).
 
 ## Step 3: Copy and edit the configs
 
@@ -598,4 +601,4 @@ top of `TGFB1.csv`:
 ## Next
 
 To run all four modules, from fastq files to docking, see
-[Forebrain_M0toM3](forebrain-m0-m3.md).
+[Forebrain M0 to M3](forebrain-m0-m3.md).

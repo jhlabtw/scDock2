@@ -31,10 +31,11 @@ python examples/drug_dataset/download_sdf.py \
   least half an hour.
 - If it stops partway, running it again starts from the beginning.
   `drug_info.csv` is only written once all the drugs are done.
-- Drugs with no 3D structure in PubChem print `[FAIL]` and are skipped. So the
-  last line will not be `1829/1829`, and the command exits with an error code.
-  This is expected.
+- Drugs with no 3D structure in PubChem print `[FAIL]` and are skipped. About
+  1609 of the 1829 get a structure, so the last line reads about
+  `1609/1829 downloaded`, and the command exits with an error code. This is
+  expected.
 
 When the download is done, set `DRUG_FOLDER` in the module3 config to
-`data/drugs/fda`. There are over forty times as many drugs as in the 43-drug
-list, so module3's docking takes correspondingly longer.
+`data/drugs/fda`. There are far more drugs than in the 43-drug list, so
+module3's docking takes much longer.

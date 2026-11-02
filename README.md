@@ -28,7 +28,7 @@ Which modules to run depends on what you start from and what you want:
 
 | You have | You want | Run | Example |
 |---|---|---|---|
-| fastq files | Drug candidates, plus the GRN and RNA velocity | module0 to 3 | [Forebrain_M0toM3](https://scdock2.readthedocs.io/en/latest/tutorials/forebrain-m0-m3.html) |
+| fastq files | Drug candidates, plus the GRN and RNA velocity | module0 to 3 | [Forebrain M0 to M3](https://scdock2.readthedocs.io/en/latest/tutorials/forebrain-m0-m3.html) |
 | A count matrix | Drug candidates | module1 and 3 | [NB_M1+M3](https://scdock2.readthedocs.io/en/latest/tutorials/nb-m1-m3.html) |
 | fastq files | The GRN, RNA velocity and key transcription factors | module0 to 2 | |
 | fastq files | Spliced and unspliced counts only | module0 | |
@@ -82,7 +82,7 @@ page explains how to run only some of the modules, and what each run writes.
 | [Quick start](https://scdock2.readthedocs.io/en/latest/getting-started/quick-start.html) | Choosing which modules to run, and the output layout |
 | [Configuration](https://scdock2.readthedocs.io/en/latest/configuration.html) | The settings of each module |
 | Module tutorials: [0](https://scdock2.readthedocs.io/en/latest/tutorials/module0.html), [1](https://scdock2.readthedocs.io/en/latest/tutorials/module1.html), [2](https://scdock2.readthedocs.io/en/latest/tutorials/module2.html), [3](https://scdock2.readthedocs.io/en/latest/tutorials/module3.html) | What each module needs, does and writes |
-| [Forebrain_M0toM3](https://scdock2.readthedocs.io/en/latest/tutorials/forebrain-m0-m3.html), [NB_M1+M3](https://scdock2.readthedocs.io/en/latest/tutorials/nb-m1-m3.html) | Two complete runs on public data, with their expected results |
+| [Forebrain M0 to M3](https://scdock2.readthedocs.io/en/latest/tutorials/forebrain-m0-m3.html), [NB_M1+M3](https://scdock2.readthedocs.io/en/latest/tutorials/nb-m1-m3.html) | Two complete runs on public data, with their expected results |
 
 The configs of the two examples, the 43-drug and FDA drug lists, and the TF
 lists for module2 are in [`examples/`](examples/).

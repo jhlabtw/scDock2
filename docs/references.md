@@ -210,4 +210,4 @@ cite them.
 - La Manno G, Soldatov R, Zeisel A, et al. RNA velocity of single cells.
   *Nature* 560, 494–498 (2018).
   [doi:10.1038/s41586-018-0414-6](https://doi.org/10.1038/s41586-018-0414-6).
-  This is the data of [Forebrain_M0toM3](tutorials/forebrain-m0-m3.md).
+  This is the data of [Forebrain M0 to M3](tutorials/forebrain-m0-m3.md).

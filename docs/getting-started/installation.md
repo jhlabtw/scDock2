@@ -108,7 +108,7 @@ and `motif_path` in `configs/module2_config.yaml`, and set `species` to
 [SCENICprotocol](https://github.com/aertslab/SCENICprotocol). Download the
 other two from the cisTarget resources, choosing your species. For the human
 files with checksum verification, see
-[Forebrain_M0toM3](../tutorials/forebrain-m0-m3.md#step-3-download-the-grn-files-module2).
+[Forebrain M0 to M3](../tutorials/forebrain-m0-m3.md#step-3-download-the-grn-files-module2).
 
 ::::{tab-set}
 
