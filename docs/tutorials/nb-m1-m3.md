@@ -389,10 +389,7 @@ by sample.
   cell type (columns `cluster`, `cellName`, `score`). The highest score gives
   the label.
 
-scType found 13 cell types: T cell 29,594; Neuroendocrine tumor cell 17,504; NK
-cell 6,148; Monocyte 4,642; B cell 4,601; Mesenchyme 4,595; Macrophage 4,310;
-Endothelial cell 3,317; Unknown 3,057; Fibroblast 1,494; Schwann cell 646;
-Plasmacytoid dendritic cell 437; Neuron 12.
+scType found 12 cell types, and 3,057 cells are labelled Unknown.
 
 :::{figure} ../_static/nb_m1_m3/umap_celltype_sctype.png
 :alt: UMAP coloured by cell type
