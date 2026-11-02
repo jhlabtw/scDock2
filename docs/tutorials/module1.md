@@ -176,10 +176,6 @@ cell types and markers to it.
 | scDock | `Neuroblastoma`, `breast cancer` |
 | Published studies | `fetal brain` ([Braun 2023](../references.md#module1)), `LUAD_paper` ([Kim 2020](../references.md#module1)) |
 
-There is no setting for the file's location. The file always has to be
-`scripts/module1/sctype_marker_db.xlsx`, so you edit that file. It is read from
-the repository folder, so there is nothing to rebuild.
-
 **1. Add your cell types to the file.** Each row is one cell type. The columns
 that module1 reads are:
 
@@ -190,36 +186,24 @@ that module1 reads are:
 | `geneSymbolmore1` | The **positive** markers: genes expressed in this cell type. Separate them with commas, for example `Nphs1,Nphs2,Podxl`. |
 | `geneSymbolmore2` | The **negative** markers: genes that should *not* be expressed in this cell type. Can be left empty. |
 
-The file also has `shortName` and `source` columns. module1 doesn't use
-them, but fill in `source` for your own rows so that you can tell later where
-your markers came from. Use gene symbols that
-match your data. Capital letters don't matter, so `Nphs1` and `NPHS1` are the
-same.
-
-The easiest way is to **add new rows** with a new `tissueType` and keep the
-existing ones. To use only your own markers, you can replace the file with
-one of your own that has the same name and columns.
+Use gene symbols that match your data. Capital letters don't matter, so
+`Nphs1` and `NPHS1` are the same. You don't need to create a new file. Add your
+rows directly to `scripts/module1/sctype_marker_db.xlsx`, with a new
+`tissueType`, and keep the existing rows.
 
 **2. Tell module1 which tissue to use.** Set `Markers_Annotation_tissue_type`
-in `configs/module1_config.yaml` to your `tissueType` value. Capital letters
-don't matter here either. If the name isn't in the file, module1 stops with
-an error that lists the tissues it found.
+in `configs/module1_config.yaml` to your `tissueType` value. If the name
+isn't in the file, module1 stops with an error that lists the tissues it
+found.
 
-```yaml
-Markers_Annotation_tissue_type: "my_tissue"
-```
+Two things to know about how the markers are scored:
 
-A few things to know about how the markers are scored:
-
-- Each cluster is scored against every cell type of the chosen tissue, and
-  gets the label of the highest scorer. The scores are written to
-  `sctype_scores.csv`, so you can see how close the second choice was.
 - A marker that appears in only a few cell types counts for more than one
   shared by many, so choose markers that tell your cell types apart.
 - Clusters whose best score is too low are labeled `Unknown`. If your new
   cell types are not being picked up, check `Unknown` in the log and lower
-  `Markers_Annotation_unknown_fraction`, see the
-  [Configuration Reference](../configuration.md#module1).
+  `Markers_Annotation_unknown_fraction` (default `0.25`) in
+  `configs/module1_config.yaml`.
 
 ## Check the results
 
