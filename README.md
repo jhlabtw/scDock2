@@ -8,6 +8,10 @@ the ligands and receptors that cell types use to communicate, and docks a drug
 library against those proteins, ending with a ranked list of drug candidates
 for each protein.
 
+What is new in scDock2 is module2: it infers a gene regulatory network,
+computes GRN-informed RNA velocity and ranks the key transcription factors,
+which you can also dock.
+
 Documentation: **https://scdock2.readthedocs.io/en/latest/**
 
 ## Pipeline
@@ -20,7 +24,7 @@ can run any module on its own or chain them with `scripts/run_pipeline.py`.
 | Module | What it does | Main tools |
 |---|---|---|
 | module0 | Quantifies raw fastq files into spliced and unspliced counts | [kb-python](https://www.kallistobus.tools/) |
-| module1 | QC, clustering, cell type annotation and cell-cell communication, on the GPU; the candidate proteins for docking come from here | [rapids-singlecell](https://rapids-singlecell.scverse.org/en/latest/), [scType](https://sctype.app), [LIANA](https://github.com/saezlab/liana) |
+| module1 | QC, clustering, cell type annotation and cell-cell communication, with the compute-heavy steps on the GPU; the candidate proteins for docking come from here | [rapids-singlecell](https://rapids-singlecell.scverse.org/en/latest/), [scType](https://sctype.app), [LIANA](https://github.com/saezlab/liana) |
 | module2 | Infers a gene regulatory network, computes GRN-informed RNA velocity and ranks key transcription factors | [flashSCENIC](https://github.com/haozhu233/flashscenic), [RegVelo](https://github.com/theislab/regvelo) |
 | module3 | Docks the drugs against each candidate protein and refines the best poses | [DiffDock NIM](https://docs.nvidia.com/nim/bionemo/diffdock/latest/), [Uni-Dock](https://github.com/dptech-corp/Uni-Dock) |
 
