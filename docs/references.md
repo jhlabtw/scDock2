@@ -206,8 +206,8 @@ cite them.
 - Verhoeven BM, Mei S, Olsen TK, et al. The immune cell atlas of human
   neuroblastoma. *Cell Reports Medicine* 3, 100657 (2022).
   [doi:10.1016/j.xcrm.2022.100657](https://doi.org/10.1016/j.xcrm.2022.100657).
-  This is the data of [NB_M1+M3](tutorials/nb-m1-m3.md).
+  This is the data of [Neuroblastoma drug discovery (M1+M3)](tutorials/nb-m1-m3.md).
 - La Manno G, Soldatov R, Zeisel A, et al. RNA velocity of single cells.
   *Nature* 560, 494–498 (2018).
   [doi:10.1038/s41586-018-0414-6](https://doi.org/10.1038/s41586-018-0414-6).
-  This is the data of [Forebrain M0 to M3](tutorials/forebrain-m0-m3.md).
+  This is the data of [Forebrain development (M0 to M3)](tutorials/forebrain-m0-m3.md).

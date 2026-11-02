@@ -111,9 +111,9 @@ samples.
 significant when its `magnitude_rank` is below `Run_LIANA_magnitude_threshold`,
 which is `0.05` by default. A lower value keeps fewer, stronger interactions.
 This decides which interactions are counted in the circle plots and which ones
-can enter the top N, so it also changes the proteins that go to module3. When
-you don't compare conditions, you can also set `Run_LIANA_specificity_threshold`
-to require a `specificity_rank` below it as well.
+can enter the top N, so it also changes the proteins that go to module3. You
+can also set `Run_LIANA_specificity_threshold` to require a
+`specificity_rank` below it as well.
 
 The other settings you may want to change are QC thresholds, clustering and
 batch correction. See the [Configuration Reference](../configuration.md#module1).

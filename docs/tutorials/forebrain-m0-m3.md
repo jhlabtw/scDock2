@@ -1,4 +1,4 @@
-# Forebrain M0 to M3
+# Forebrain development (M0 to M3)
 
 This example runs **all four modules**, from raw fastq files to docking, on a
 public human embryo forebrain dataset (see
@@ -12,7 +12,7 @@ public human embryo forebrain dataset (see
 - **module3** docks 43 drugs against the candidate proteins.
 
 To run only module1 and module3 from a count matrix, see
-[NB_M1+M3](nb-m1-m3.md).
+[Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md).
 
 ## The data
 
@@ -349,8 +349,8 @@ you can delete them to free about 55 GB.
 
 ### module1
 
-The files are the same as in NB_M1+M3, so see
-[module1 in NB_M1+M3](nb-m1-m3.md#module1) for what each file holds. Two
+The files are the same as in Neuroblastoma drug discovery (M1+M3), so see
+[module1 in Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#module1) for what each file holds. Two
 differences:
 
 - This example runs LIANA on all cells as one group
@@ -393,7 +393,7 @@ from that sender to that receiver (`magnitude_rank` below
 `Run_LIANA_magnitude_threshold`, 0.05 by default). It counts interactions, it
 does not show how strong they are. Every pair of cell types with at least one
 significant interaction gets an arrow. For how to read the circle plots in more
-detail, see [module1 in NB_M1+M3](nb-m1-m3.md#module1).
+detail, see [module1 in Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#module1).
 
 :::{figure} ../_static/forebrain_m0_m3/Circle_plot_all.png
 :alt: Cell-cell communication network of all cells
@@ -544,8 +544,8 @@ module3 does not dock these TFs automatically. To dock them, see
 
 ### module3
 
-The files are the same as in NB_M1+M3, so see
-[module3 in NB_M1+M3](nb-m1-m3.md#module3) for what each file holds. In the
+The files are the same as in Neuroblastoma drug discovery (M1+M3), so see
+[module3 in Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#module3) for what each file holds. In the
 reference run:
 
 - 7 of the 8 receptor structures are AlphaFold models. PTN uses an experimental
@@ -575,4 +575,4 @@ come from PubChem.
 ## Next
 
 To run only module1 and module3 on a count matrix, see
-[NB_M1+M3](nb-m1-m3.md).
+[Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md).

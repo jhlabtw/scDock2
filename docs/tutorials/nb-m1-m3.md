@@ -1,4 +1,4 @@
-# NB_M1+M3
+# Neuroblastoma drug discovery (M1+M3)
 
 This example runs **module1 and module3 only**, on a public scRNA-seq dataset
 of human neuroblastoma (see [References](../references.md#example-datasets)).
@@ -601,4 +601,4 @@ top of `TGFB1.csv`:
 ## Next
 
 To run all four modules, from fastq files to docking, see
-[Forebrain M0 to M3](forebrain-m0-m3.md).
+[Forebrain development (M0 to M3)](forebrain-m0-m3.md).

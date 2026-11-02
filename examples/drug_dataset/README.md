@@ -1,8 +1,8 @@
 # drug_dataset
 
 The 43-drug list for module3, used by both the
-[Neuroblastoma_M1andM3](../Neuroblastoma_M1andM3/README.md) and the
-[Forebrain_M0toM3](../Forebrain_M0toM3/README.md) examples.
+[Neuroblastoma drug discovery (M1+M3)](../Neuroblastoma_M1andM3/README.md) and the
+[Forebrain development (M0 to M3)](../Forebrain_M0toM3/README.md) examples.
 
 | File | What it is |
 | --- | --- |

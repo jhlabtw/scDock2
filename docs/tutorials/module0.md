@@ -51,7 +51,7 @@ cd -
 
 **Example fastq files (SRR6470906 / SRR6470907):** the download, with a
 checksum check, is Step 2 of
-[Forebrain M0 to M3](forebrain-m0-m3.md#step-2-download-the-fastq-files-module0),
+[Forebrain development (M0 to M3)](forebrain-m0-m3.md#step-2-download-the-fastq-files-module0),
 which also runs all four modules on this data.
 
 ## Step 1: Set the config

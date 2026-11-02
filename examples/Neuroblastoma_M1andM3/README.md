@@ -1,6 +1,6 @@
-# Neuroblastoma_M1andM3
+# Neuroblastoma drug discovery (M1+M3)
 
-The configs for the [NB_M1+M3 tutorial](../../docs/tutorials/nb-m1-m3.md),
+The configs for the [Neuroblastoma drug discovery (M1+M3) tutorial](../../docs/tutorials/nb-m1-m3.md),
 which runs only module1 and module3 on a public neuroblastoma scRNA-seq
 dataset (GEO GSE147766).
 

@@ -207,7 +207,7 @@ in `docking_by_protein/` collect them for you: one `.csv` for each gene, with on
 row per drug and two columns, the drug name and `unidock_affinity_kcal_mol`,
 sorted from the most negative (the strongest predicted binding) to the least.
 For every file in more detail, see the
-[outputs section](nb-m1-m3.md#expected-results) of the NB_M1+M3 example.
+[outputs section](nb-m1-m3.md#expected-results) of the Neuroblastoma drug discovery (M1+M3) example.
 
 For where the project folder sits in a full pipeline run, see the
 [Output Layout](../getting-started/quick-start.md#output-layout).
@@ -271,7 +271,7 @@ structure is skipped, with the reason recorded in `module3_timing.txt`.
   folder for each run, or delete the old `protein/` subfolders and their
   results first.
 - **The run time grows with the number of proteins times the number of drugs.**
-  In [NB_M1+M3](nb-m1-m3.md#step-4-run), 11 proteins and 43 drugs took about 18
+  In [Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#step-4-run), 11 proteins and 43 drugs took about 18
   minutes. A longer drug list takes much longer.
 
 ## Next

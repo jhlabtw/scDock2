@@ -32,11 +32,12 @@ python scripts/run_pipeline.py \
     --output_dir outputs/run
 ```
 
-These commands use the settings in the YAML files under `configs/`. Each
-module has many parameters you can adjust there, such as QC thresholds,
-clustering resolution and species. See the
-[Configuration Reference](../configuration.md) for the common ones and where
-to find the rest.
+These commands use the settings in the YAML files under `configs/`. Each of
+module0, module1, module2 and module3 has a few settings you have to fill in
+yourself, such as your input files and species. The rest can stay at their
+defaults, and the pipeline runs to the end. See the
+[Configuration Reference](../configuration.md) for which settings are
+required and which are optional.
 
 `run_pipeline.py` runs module0, module1, module2 and module3 in that order.
 Between modules it passes the files on for you:
@@ -85,21 +86,11 @@ A few rules apply:
 | module2 | module1 | `adata` in `--module2_config` |
 | module3 | module1 | `PROJECT_FOLDER` in `--module3_config`, a folder that already contains `protein_list.txt` |
 
-`NGC_API_KEY` and `DRUG_FOLDER` are always required for module3, whether or
-not module1 is selected. See the [Configuration Reference](../configuration.md)
-for every setting.
-
-For example, to continue from an existing `module1_processed.h5ad` into
-module2 and module3, set `adata` in `configs/module2_config.yaml` and
-`PROJECT_FOLDER` in `configs/module3_config.yaml`, then run:
-
-```bash
-python scripts/run_pipeline.py \
-    --module 2,3 \
-    --module2_config configs/module2_config.yaml \
-    --module3_config configs/module3_config.yaml \
-    --output_dir outputs/run
-```
+The modules you select still need their own required settings, such as the
+reference for module0 and the species for module1 and module2. For module3,
+`NGC_API_KEY` and `DRUG_FOLDER` are always required, whether or not module1 is
+selected. See the [Configuration Reference](../configuration.md) for which
+settings are required.
 
 ## Output layout
 
