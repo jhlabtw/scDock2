@@ -40,7 +40,7 @@ def _sig(df):
 
 def _circle_counts(df):
         """Significant interactions per sender->receiver pair (CellChat's edge weight)."""
-        d = df[df["magnitude_rank"] < CFG.LIANA_MAG_THR]
+        d = _sig(df)
         return d.groupby(["source", "target"]).size()
 
 
@@ -87,7 +87,9 @@ def _circle(df, label, path, node_order=None, vmax=None, min_edge=None):
                                arrowsize=25, connectionstyle="arc3,rad=0.1")
         ax.set_title(f"Cell-Cell Communication Network — {label}\n"
                      f"edge = number of significant interactions "
-                     f"(magnitude_rank < {CFG.LIANA_MAG_THR})",
+                     f"(magnitude_rank < {CFG.LIANA_MAG_THR}"
+                     + (f", specificity_rank < {CFG.LIANA_SPEC_THR}" if CFG.LIANA_SPEC_THR is not None else "")
+                     + ")",
                      fontsize=14, pad=15)
         ax.axis("off")
         sm = plt.cm.ScalarMappable(cmap=plt.cm.YlOrRd, norm=plt.Normalize(0, hi))
@@ -120,6 +122,9 @@ def _diff_table(rg1, rg2, g1, g2, comparison_type="absolute"):
         m["higher_group"] = np.where(m["mag_diff"] > 0, g2, g1)
         m[f"sig_{g1}"] = r1 < CFG.LIANA_MAG_THR
         m[f"sig_{g2}"] = r2 < CFG.LIANA_MAG_THR
+        if CFG.LIANA_SPEC_THR is not None:                   # same rule as _sig, applied per group
+            m[f"sig_{g1}"] &= m[f"specificity_rank_{g1}"] < CFG.LIANA_SPEC_THR
+            m[f"sig_{g2}"] &= m[f"specificity_rank_{g2}"] < CFG.LIANA_SPEC_THR
         m["sig_either"] = m[f"sig_{g1}"] | m[f"sig_{g2}"]
         m["_rank_block"] = (m["comparison"] != "both").astype(int)   # both-groups rows first
         # "directional" ranks by the signed difference, so the pairs stronger in g2 sit at
