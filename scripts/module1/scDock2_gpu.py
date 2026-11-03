@@ -206,7 +206,7 @@ LIANA_SOURCE       = cfg.get("Run_LIANA_source_labels",                 None)
 LIANA_CIRCLE_MIN   = cfg.get("Run_LIANA_circle_min_edge",               "auto")
 _CIRCLE_AUTO       = str(LIANA_CIRCLE_MIN).lower() == "auto"
 LIANA_TARGET       = cfg.get("Run_LIANA_target_labels",                 None)
-LIANA_MULTIGROUP   = cfg.get("Run_LIANA_multigroup",                    True)
+LIANA_MULTIGROUP   = cfg.get("Run_LIANA_multigroup",                    False)
 LIANA_GROUP_KEY    = cfg.get("Run_LIANA_group_key",                     "group")
 LIANA_GROUPS       = cfg.get("Run_LIANA_groups",                        None)   # which values of group_key to compare; null = every value present
 if isinstance(LIANA_GROUPS, str): LIANA_GROUPS = [LIANA_GROUPS]
