@@ -67,6 +67,9 @@ The other required settings are in the
 
 ### Use your own annotation database (optional)
 
+You can skip this and use a tissue that is already in the database. The
+default is `Kidney`.
+
 module1 annotates cell types with the scType method, using the marker
 database
 [`scripts/module1/sctype_marker_db.xlsx`](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/sctype_marker_db.xlsx).
@@ -114,6 +117,9 @@ Two things to know about how the markers are scored:
   `configs/module1_config.yaml`.
 
 ### Compare two conditions (optional)
+
+You can skip this. By default `Run_LIANA_multigroup` is `false`, so LIANA runs
+once over all cells.
 
 To compare the cell-cell communication
 between two conditions, for example `Normal` and `Tumor`, tell module1 which
