@@ -12,7 +12,7 @@ What is new in scDock2 is module2: it infers a gene regulatory network,
 computes GRN-informed RNA velocity and ranks the key transcription factors,
 which you can also dock.
 
-Documentation: **https://scdock2.readthedocs.io/en/latest/**
+**Full documentation (installation, tutorials, configuration): [scdock2.readthedocs.io](https://scdock2.readthedocs.io/en/latest/)**
 
 ## Pipeline
 
