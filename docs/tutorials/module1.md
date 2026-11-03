@@ -63,15 +63,16 @@ data has to be inside the repository folder, because module1's container
 can only see files there.
 
 The other required settings are in the
-[Configuration Reference](../configuration.md#module1). For
-`Markers_Annotation_tissue_type`, the tissue names are the `tissueType` column of
-[sctype_marker_db.xlsx](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/sctype_marker_db.xlsx).
+[Configuration Reference](../configuration.md#module1).
 
 ### Use your own annotation database (optional)
 
 module1 annotates cell types with the scType method, using the marker
-database `scripts/module1/sctype_marker_db.xlsx`. You can add your own tissue,
-cell types and markers to it.
+database
+[`scripts/module1/sctype_marker_db.xlsx`](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/sctype_marker_db.xlsx).
+Its `tissueType` column lists the tissue names you can give to
+`Markers_Annotation_tissue_type`. You can also add your own tissue, cell types
+and markers to it.
 
 **What is in the database now.** It has 741 cell types for 36 tissues. The
 `source` column of each row says where it came from:

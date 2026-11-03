@@ -272,6 +272,10 @@ structure is skipped, with the reason recorded in `module3_timing.txt`.
 - **The run time grows with the number of proteins times the number of drugs.**
   In [Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#step-4-run), 11 proteins and 43 drugs took about 18
   minutes. A longer drug list takes much longer.
+  The proteins come from module1's top N interactions, which you can change
+  with `Run_LIANA_top_n` (default `20`, see the
+  [Configuration Reference](../configuration.md#module1)). More proteins
+  usually means a longer run.
 
 ## Next
 
