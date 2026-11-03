@@ -56,22 +56,9 @@ which also runs all four modules on this data.
 
 ## Step 1: Set the config
 
-Open `configs/module0_config.yaml` and set:
-
-- **`reference`:** the paths of your genome FASTA and GTF (`genome_fasta`,
-  `gtf`), and where `kb ref` writes the index files (`index_path`, `t2g_path`,
-  `cdna_fa`, `nascent_fa`, `t2c_cdna`, `t2c_nascent`). The example paths in the
-  file (`~/scDock2/reference/...`) are on the author's machine, so change them.
-- **`kb_count.samples`:** one entry per sample, with a `name`, an `output_dir`
-  and the `fastqs`. List the fastq files in the order R1, R2 of the first lane,
-  then R1, R2 of the next lane, and so on, because `kb count` reads them in
-  this order.
-- **`kb_count.technology`:** the technology your library was made with. The
-  default is `10xv2`. If your data is another one, for example 10x v3, change
-  it. It has to match your data. Run `kb --list` to see the supported values.
-
-See the [Configuration Reference](../configuration.md#module0) for what each
-setting does.
+Open `configs/module0_config.yaml` and fill in the required settings: the
+reference and your samples. See the
+[Configuration Reference](../configuration.md#module0) for every setting.
 
 ## Step 2: Run module0
 

@@ -58,27 +58,63 @@ don't need to set `Load_QC_input_files` or `Load_QC_input_type`.
 ## Step 1: Set the config
 
 Open `configs/module1_config.yaml` and point `Load_QC_input_files` and
-`Load_QC_input_type` at your data (see [What you need](#what-you-need)). To
-continue from an earlier module0 run, use its result:
-
-```yaml
-Load_QC_input_files: outputs/run/module0_raw.h5ad
-Load_QC_input_type: h5ad
-```
-
-The data has to be inside the repository folder, because module1's container
+`Load_QC_input_type` at your data (see [What you need](#what-you-need)). The
+data has to be inside the repository folder, because module1's container
 can only see files there.
 
-The other defaults are for **mouse kidney** data. For another dataset, change
-`Load_QC_species`, `Run_LIANA_resource` and `Markers_Annotation_tissue_type`
-together. `Markers_Annotation_tissue_type` must be one of the tissue names in
-the marker database. See
-[Use your own annotation database](#use-your-own-annotation-database) for what
-is in it and how to add your own tissue. The full list of names is the
-`tissueType` column of
+The other required settings are in the
+[Configuration Reference](../configuration.md#module1). For
+`Markers_Annotation_tissue_type`, the tissue names are the `tissueType` column of
 [sctype_marker_db.xlsx](https://github.com/jhlabtw/scDock2/blob/main/scripts/module1/sctype_marker_db.xlsx).
 
-**Compare two conditions (optional).** To compare the cell-cell communication
+### Use your own annotation database (optional)
+
+module1 annotates cell types with the scType method, using the marker
+database `scripts/module1/sctype_marker_db.xlsx`. You can add your own tissue,
+cell types and markers to it.
+
+**What is in the database now.** It has 741 cell types for 36 tissues. The
+`source` column of each row says where it came from:
+
+| Source | Tissues |
+|---|---|
+| [scMayoMap](https://github.com/chloelulu/scMayoMap) (most of the database) | 28 tissues, such as `kidney`, `brain`, `blood`, `lung`, `liver`, `heart` and `skin` |
+| [ScTypeDB](https://github.com/IanevskiAleksandr/sc-type) | `Adrenal`, `Hippocampus`, `Immune system`, `Intestine` |
+| scDock | `Neuroblastoma`, `breast cancer` |
+| Published studies | `fetal brain` ([Braun 2023](../references.md#module1)), `LUAD_paper` ([Kim 2020](../references.md#module1)) |
+
+**Add your cell types to the file.** Each row is one cell type. The columns
+that module1 reads are:
+
+| Column | What to put in it |
+|---|---|
+| `tissueType` | The tissue this cell type belongs to. All the rows of one tissue share the same value. This is the name you give to `Markers_Annotation_tissue_type`. |
+| `cellName` | The name of the cell type. This is the label that ends up in `cell_type`. |
+| `geneSymbolmore1` | The **positive** markers: genes expressed in this cell type. Separate them with commas, for example `Nphs1,Nphs2,Podxl`. |
+| `geneSymbolmore2` | The **negative** markers: genes that should *not* be expressed in this cell type. Can be left empty. |
+
+Use gene symbols that match your data. Capital letters don't matter, so
+`Nphs1` and `NPHS1` are the same. You don't need to create a new file. Add your
+rows directly to `scripts/module1/sctype_marker_db.xlsx`, with a new
+`tissueType`, and keep the existing rows.
+
+**Tell module1 which tissue to use.** Set `Markers_Annotation_tissue_type`
+in `configs/module1_config.yaml` to your `tissueType` value. If the name
+isn't in the file, module1 stops with an error that lists the tissues it
+found.
+
+Two things to know about how the markers are scored:
+
+- A marker that appears in only a few cell types counts for more than one
+  shared by many, so choose markers that tell your cell types apart.
+- Clusters whose best score is too low are labeled `Unknown`. If your new
+  cell types are not being picked up, check `Unknown` in the log and lower
+  `Markers_Annotation_unknown_fraction` (default `0.25`) in
+  `configs/module1_config.yaml`.
+
+### Compare two conditions (optional)
+
+To compare the cell-cell communication
 between two conditions, for example `Normal` and `Tumor`, tell module1 which
 condition each sample belongs to:
 
@@ -107,16 +143,15 @@ With an `.h5ad` input, the `group` column can already be in `.obs`, so you
 don't need the CSV. `Load_QC_sample_key` names the column that identifies the
 samples.
 
-**What counts as significant (optional).** A cell-cell interaction is
+### Significance in cell-cell communication (optional)
+
+A cell-cell interaction is
 significant when its `magnitude_rank` is below `Run_LIANA_magnitude_threshold`,
 which is `0.05` by default. A lower value keeps fewer, stronger interactions.
 This decides which interactions are counted in the circle plots and which ones
 can enter the top N, so it also changes the proteins that go to module3. You
 can also set `Run_LIANA_specificity_threshold` to require a
 `specificity_rank` below it as well.
-
-The other settings you may want to change are QC thresholds, clustering and
-batch correction. See the [Configuration Reference](../configuration.md#module1).
 
 ## Step 2: Run module1
 
@@ -153,57 +188,12 @@ copies the results back afterwards.
    best-scoring cell type, and labels clusters scoring too low as "Unknown".
    The database is mainly based on scMayoMap, and you can add your own cell
    types and markers, see
-   [Use your own annotation database](#use-your-own-annotation-database).
+   [Use your own annotation database](#use-your-own-annotation-database-optional).
 6. **Cell-cell communication.** Uses LIANA to find significant
    ligand-receptor pairs between cell types, either over all cells or by
    comparing two conditions. The top interactions give
    `docking_protein_list.txt`, **which is where module3's target proteins
    come from.**
-
-## Use your own annotation database
-
-module1 annotates cell types with the scType method, using the marker
-database `scripts/module1/sctype_marker_db.xlsx`. You can add your own tissue,
-cell types and markers to it.
-
-**What is in the database now.** It has 741 cell types for 36 tissues. The
-`source` column of each row says where it came from:
-
-| Source | Tissues |
-|---|---|
-| [scMayoMap](https://github.com/chloelulu/scMayoMap) (most of the database) | 28 tissues, such as `kidney`, `brain`, `blood`, `lung`, `liver`, `heart` and `skin` |
-| [ScTypeDB](https://github.com/IanevskiAleksandr/sc-type) | `Adrenal`, `Hippocampus`, `Immune system`, `Intestine` |
-| scDock | `Neuroblastoma`, `breast cancer` |
-| Published studies | `fetal brain` ([Braun 2023](../references.md#module1)), `LUAD_paper` ([Kim 2020](../references.md#module1)) |
-
-**1. Add your cell types to the file.** Each row is one cell type. The columns
-that module1 reads are:
-
-| Column | What to put in it |
-|---|---|
-| `tissueType` | The tissue this cell type belongs to. All the rows of one tissue share the same value. This is the name you will give module1 in step 2. |
-| `cellName` | The name of the cell type. This is the label that ends up in `cell_type`. |
-| `geneSymbolmore1` | The **positive** markers: genes expressed in this cell type. Separate them with commas, for example `Nphs1,Nphs2,Podxl`. |
-| `geneSymbolmore2` | The **negative** markers: genes that should *not* be expressed in this cell type. Can be left empty. |
-
-Use gene symbols that match your data. Capital letters don't matter, so
-`Nphs1` and `NPHS1` are the same. You don't need to create a new file. Add your
-rows directly to `scripts/module1/sctype_marker_db.xlsx`, with a new
-`tissueType`, and keep the existing rows.
-
-**2. Tell module1 which tissue to use.** Set `Markers_Annotation_tissue_type`
-in `configs/module1_config.yaml` to your `tissueType` value. If the name
-isn't in the file, module1 stops with an error that lists the tissues it
-found.
-
-Two things to know about how the markers are scored:
-
-- A marker that appears in only a few cell types counts for more than one
-  shared by many, so choose markers that tell your cell types apart.
-- Clusters whose best score is too low are labeled `Unknown`. If your new
-  cell types are not being picked up, check `Unknown` in the log and lower
-  `Markers_Annotation_unknown_fraction` (default `0.25`) in
-  `configs/module1_config.yaml`.
 
 ## Check the results
 

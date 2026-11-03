@@ -20,8 +20,14 @@ Required:
 
 | Setting | What it does |
 |---|---|
-| `reference.genome_fasta` / `reference.gtf` / `reference.index_path` | Paths of the genome FASTA and the gene annotation GTF for `kb ref`, and where the index is written. The index is built once and reused on later runs. |
-| `kb_count.samples` | Your samples. Each entry has a `name`, an `output_dir` and its `fastqs` (R1/R2 pairs, one pair per lane). |
+| `reference.genome_fasta` / `reference.gtf` / `reference.index_path` | Paths of the genome FASTA and the gene annotation GTF for `kb ref`, and where the index is written. The index is built once and reused on later runs. `kb ref` also writes `t2g_path`, `cdna_fa`, `nascent_fa`, `t2c_cdna` and `t2c_nascent`, so point them at the same folder. |
+| `kb_count.samples` | Your samples. Each entry has a `name`, an `output_dir` and its `fastqs`. List the fastqs as R1, R2 of the first lane, then R1, R2 of the next lane, and so on, because `kb count` reads them in this order. |
+
+Optional:
+
+| Setting | What it does |
+|---|---|
+| `kb_count.technology` | The technology your library was made with. Default `10xv2`. It has to match your data, so change it for another one, for example 10x v3. Run `kb --list` to see the supported values. |
 
 ## module1
 
@@ -37,7 +43,7 @@ Required:
 | `Load_QC_input_files` / `Load_QC_input_type` | Your input data and its format (`h5ad`, `10x`, `multi10x`, `h5` or `txt`). Not needed when module0 runs in the same command, because its result is passed to module1 automatically. |
 | `Load_QC_metadata_file` | A CSV with information about your samples, such as a `group` column with each sample's condition. The first column is the sample name. |
 | `Load_QC_species` | `mouse` or `human`. Default `mouse`. |
-| `Markers_Annotation_tissue_type` | The tissue scType scores against. It must match a `tissueType` in `sctype_marker_db.xlsx`. To use your own markers, see [Use your own annotation database](tutorials/module1.md#use-your-own-annotation-database). Default `Kidney`. |
+| `Markers_Annotation_tissue_type` | The tissue scType scores against. It must match a `tissueType` in `sctype_marker_db.xlsx`. To use your own markers, see [Use your own annotation database](tutorials/module1.md#use-your-own-annotation-database-optional). Default `Kidney`. |
 | `Run_LIANA_resource` | The ligand-receptor resource: `mouseconsensus` for mouse, `consensus` for human. It has to match `Load_QC_species`. |
 
 Optional:
