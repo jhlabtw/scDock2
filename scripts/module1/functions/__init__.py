@@ -42,7 +42,7 @@ from .dr_cluster import geometric_elbow, _elbow_fig                      # noqa:
 from .dr_plot import add_centroid_labels, restore_axes, plot_umap        # noqa: F401
 from .annotation import parse_genes, sctype_score                        # noqa: F401
 from .run_liana import (                                  # noqa: F401
-    _liana_one, _sig, _circle_counts, _heatmap_celltype, _circle,
+    _liana_one, _sig, _circle_counts, _circle,
     _diff_table, _comparison_bubble, _single_bubble, _reproducibility,
     select_top_comparison, select_top_single, protein_list, write_docking_inputs,
 )

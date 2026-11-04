@@ -25,7 +25,7 @@ import functions as _common
 from functions import (
     _filter_feature_types, geometric_elbow, _elbow_fig, parse_genes, sctype_score,
     add_centroid_labels, restore_axes, plot_umap, plot_qc_violins,
-    _liana_one, _sig, _circle_counts, _heatmap_celltype, _circle,
+    _liana_one, _sig, _circle_counts, _circle,
     _diff_table, _comparison_bubble, _single_bubble, _reproducibility,
     select_top_comparison, select_top_single, write_docking_inputs, _to_host,
 )
@@ -206,7 +206,7 @@ LIANA_SOURCE       = cfg.get("Run_LIANA_source_labels",                 None)
 LIANA_CIRCLE_MIN   = cfg.get("Run_LIANA_circle_min_edge",               "auto")
 _CIRCLE_AUTO       = str(LIANA_CIRCLE_MIN).lower() == "auto"
 LIANA_TARGET       = cfg.get("Run_LIANA_target_labels",                 None)
-LIANA_MULTIGROUP   = cfg.get("Run_LIANA_multigroup",                    True)
+LIANA_MULTIGROUP   = cfg.get("Run_LIANA_multigroup",                    False)
 LIANA_GROUP_KEY    = cfg.get("Run_LIANA_group_key",                     "group")
 LIANA_GROUPS       = cfg.get("Run_LIANA_groups",                        None)   # which values of group_key to compare; null = every value present
 if isinstance(LIANA_GROUPS, str): LIANA_GROUPS = [LIANA_GROUPS]
@@ -1147,10 +1147,11 @@ if RUN_LIANA:
                                f"{OUT_DIR}/Bubble_comparison_{g1}vs{g2}_top{_mgN}.pdf")
             # Same selection the top-N bubble draws, so the proteins handed to docking are
             # exactly the ones the figure shows -- not a second ranking computed elsewhere.
-            _sel_mg = select_top_comparison(results[g1], results[g2], g1, g2,
-                                            _mgN, LIANA_COMPARISON)[2]
+            _, _keys_mg, _sel_mg = select_top_comparison(results[g1], results[g2], g1, g2,
+                                                         _mgN, LIANA_COMPARISON)
             if len(_sel_mg):
-                write_docking_inputs(_sel_mg, OUT_DIR, "multiGroup", _mgN, "absd", False)
+                write_docking_inputs(_sel_mg, OUT_DIR, "multiGroup", _mgN, "absd", False,
+                                     lr_rows=_keys_mg)
         else:
             df_all.to_csv(f"{OUT_DIR}/multiGroup_significant_LR.csv", index=False)
             print(f"    [Run_LIANA] {len(groups)} groups (no pairwise diff) -> multiGroup_significant_LR.csv")
@@ -1171,7 +1172,7 @@ if RUN_LIANA:
         for g in groups:
             _circle(results[g], g, f"{OUT_DIR}/Circle_plot_{g}.pdf",
                     node_order=_nodes, vmax=_vmax, min_edge=_min_edge)
-        print(f"    [Run_LIANA] heatmaps + circle plots saved "
+        print(f"    [Run_LIANA] circle plots saved "
               f"(shared layout, colour 0-{_vmax}, edges with >={_min_edge} significant interactions)")
     else:
         print("[6/6] LIANA single-group...")
@@ -1183,15 +1184,15 @@ if RUN_LIANA:
             sig = _reproducibility(adata, sig, LIANA_REPRO_KEY, LIANA_REPRO_MIN)
         sig.to_csv(f"{OUT_DIR}/singleGroup_significant_LR.csv", index=False)
         print(f"    [Run_LIANA] {len(sig)} significant interactions -> singleGroup_significant_LR.csv")
-        _heatmap_celltype(sig if len(sig) else df, f"{OUT_DIR}/Signaling_strength_heatmap.pdf")
         _circle(sig if len(sig) else df, "all", f"{OUT_DIR}/Circle_plot_all.pdf")
-        print(f"    [Run_LIANA] heatmap + circle plot saved")
+        print(f"    [Run_LIANA] circle plot saved")
         _sgN = 20 if LIANA_TOP_N in (None, 0) else int(LIANA_TOP_N)
         _single_bubble(df, None, f"{OUT_DIR}/Bubble_singleGroup_all.pdf")
         _single_bubble(df, _sgN, f"{OUT_DIR}/Bubble_singleGroup_top{_sgN}.pdf")
-        _sel_sg = select_top_single(df, _sgN)[2]
+        _, _keys_sg, _sel_sg = select_top_single(df, _sgN)
         if len(_sel_sg):
-            write_docking_inputs(_sel_sg, OUT_DIR, "singleGroup", _sgN, "magnitude_rank", True)
+            write_docking_inputs(_sel_sg, OUT_DIR, "singleGroup", _sgN, "magnitude_rank", True,
+                                 lr_rows=_keys_sg)
     timings["6_liana"] = time.time() - t5
 else:
     print("[6/6] LIANA skipped (Run_LIANA_run_liana=false)")

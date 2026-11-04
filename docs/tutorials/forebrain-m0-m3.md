@@ -1,10 +1,8 @@
-# Forebrain_M0toM3
+# Forebrain development (M0 to M3)
 
 This example runs **all four modules**, from raw fastq files to docking, on a
-public human embryo forebrain dataset from La Manno G, Soldatov R, Zeisel A,
-et al. RNA velocity of single cells. *Nature* 560, 494–498 (2018).
-[doi:10.1038/s41586-018-0414-6](https://doi.org/10.1038/s41586-018-0414-6).
-In this example:
+public human embryo forebrain dataset (see
+[References](../references.md#example-datasets)). In this example:
 
 - **module0** quantifies the fastq files with kb-python and produces both
   mature (spliced) and nascent (unspliced) counts.
@@ -14,7 +12,7 @@ In this example:
 - **module3** docks 43 drugs against the candidate proteins.
 
 To run only module1 and module3 from a count matrix, see
-[NB_M1+M3](nb-m1-m3.md).
+[Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md).
 
 ## The data
 
@@ -177,8 +175,7 @@ human dataset.
 
 ## Step 4: Download the 43 drugs (module3)
 
-The 43 drugs are the same as in the original scDock tutorial. Their CAS numbers
-are in `examples/drug_dataset/cas.txt`. This command downloads the 3D structure
+The CAS numbers of the 43 drugs are in `examples/drug_dataset/cas.txt`. This command downloads the 3D structure
 (SDF) of each drug from PubChem:
 
 ```bash
@@ -199,7 +196,11 @@ You can save the drugs anywhere, not only inside the repository. module3 reads
 them directly, not through a container. Just set `DRUG_FOLDER` in the module3
 config to the folder (Step 5).
 
-To use your own list of drugs, see [The drug list](module3.md#the-drug-list).
+The 43 drugs are only the example. The repository also has the full
+FDA-approved drug list (`examples/drug_dataset/fda_202509/fda.txt`, 1829 CAS
+numbers). Only the drugs that have a 3D structure in PubChem are kept once
+you download it. To use it, or your own list, see
+[The drug list](module3.md#the-drug-list).
 
 ## Step 5: Copy and edit the configs
 
@@ -214,8 +215,9 @@ mkdir -p my_configs/Forebrain
 cp examples/Forebrain_M0toM3/configs/module*_config.yaml my_configs/Forebrain/
 ```
 
-Open the copies in a text editor. These are the settings for the input, which
-you change if you put the data somewhere else:
+Open the copies in a text editor. The table lists the settings that point to
+your files. They already match where Steps 1 to 4 save the data, so you only
+change them if you saved the files somewhere else or use your own data:
 
 | File | Setting | Value in the example | What to put |
 |---|---|---|---|
@@ -229,10 +231,6 @@ you change if you put the data somewhere else:
 | `module3_config.yaml` | `DRUG_FOLDER` | `./data/drugs/sdf43` | The path to the folder of your drugs (`.sdf` files) from Step 4. |
 | `module3_config.yaml` | `NGC_API_KEY` | empty | Leave it empty and export `NGC_API_KEY` instead. |
 
-These values already match where the commands in Steps 1 to 4 save the files,
-so you can leave them as they are. Change them only if you saved the files
-somewhere else, or if you use your own data.
-
 The paths are relative to the repository root. module1's input is not in this
 table, because module0's result is passed to it automatically.
 
@@ -244,17 +242,9 @@ are written to the `kb_count.samples[].output_dir`, `reference.tmp_dir` and
 
 `kb_count.threads` is 24, so change it to fit your machine.
 
-The example configs differ from the default ones in these settings:
-
-| Module | Setting |
-|---|---|
-| module0 | `kb count --workflow nac`, `technology: 10xv2`, `filter: bustools`, `sum: total` |
-| module1 | `Load_QC_species: human`, `Markers_Annotation_tissue_type: brain`, 2000 highly variable genes, Leiden resolution 1.0, 50 PCs, no Harmony |
-| module1 | `Run_LIANA_resource: consensus`, top 20 L-R pairs |
-| module2 | `species: human`, `processing: true`, `class_key: cell_type`, all TFs kept |
-
-See the [Configuration Reference](../configuration.md) for what each setting
-does.
+The other settings keep their defaults. See the
+[Configuration Reference](../configuration.md) for everything else you can
+change.
 
 ## Step 6: Run
 
@@ -340,8 +330,8 @@ you can delete them to free about 55 GB.
 
 ### module1
 
-The files are the same as in NB_M1+M3, so see
-[module1 in NB_M1+M3](nb-m1-m3.md#module1) for what each file holds. Two
+The files are the same as in Neuroblastoma drug discovery (M1+M3), so see
+[module1 in Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#module1) for what each file holds. Two
 differences:
 
 - This example runs LIANA on all cells as one group
@@ -358,16 +348,11 @@ The results:
 |---|---|
 | Before and after QC | 13,154 and 12,984 cells (5,323 from SRR6470906 and 7,661 from SRR6470907); 36,601 and 27,691 genes |
 | Clustering | 50 principal components (35.7% of the variance; the scree elbow would have picked PC 7, 20.5%), Leiden resolution 1.0, 32 clusters |
-| Cell types | 18, see below |
+| Cell types | 17, see below |
 | LIANA | 108,844 interactions in `liana_results.csv`, 6,280 of them significant (`magnitude_rank` < 0.05) in `singleGroup_significant_LR.csv` |
 | Proteins for module3 | 8 |
 
-scType found 18 cell types: Bergmann glial cell 2,399; Pan-gabaergic 2,095;
-GABAergic neuron 1,286; Neuroblast 1,162; Neural stem cell 1,160; Ganglion cell
-817; Glutamatergic neuron 732; Immature neuron 637; Ependymal cell 623;
-Cajal-Retzius cell 575; Neuron 524; Unknown 365; Purkinje neuron 260; Smooth
-muscle cell 112; Olfactory ensheathing glia 87; Oligodendrocyte precursor cell
-60; Microglia cell 53; Endothelial cell 37.
+scType found 17 cell types, and 365 cells are labelled Unknown.
 
 :::{figure} ../_static/forebrain_m0_m3/umap_celltype_sctype.png
 :alt: UMAP coloured by cell type
@@ -377,20 +362,14 @@ muscle cell 112; Olfactory ensheathing glia 87; Oligodendrocyte precursor cell
 assigned.
 :::
 
-`top20_LR_singleGroup.csv` has the top-ranked pairs. The top 20 pairs, with
-duplicates removed, are these 6 ligand-receptor pairs:
-
-| Source to target | Ligand to receptor |
-|---|---|
-| Oligodendrocyte precursor cell to Neuroblast | NLGN1 to NRXN3 |
-| Neuroblast to Oligodendrocyte precursor cell | NRXN3 to NLGN1 |
-| GABAergic neuron to Immature neuron | DSCAM to DCC |
-| Olfactory ensheathing glia to Oligodendrocyte precursor cell | PTN to PTPRZ1 |
-| Oligodendrocyte precursor cell to Neuroblast | NXPH1 to NRXN3 |
-| Olfactory ensheathing glia to Immature neuron | PTN to PTPRS |
-
-`Circle_plot_all.png` shows which cell types signal to which. Each line is the
-number of significant interactions from one cell type to another.
+`Circle_plot_all.png` shows which cell types signal to which. Each circle is a
+cell type, and each arrow goes from a sender to a receiver. The thickness and
+colour of the arrow is the number of significant ligand-receptor interactions
+from that sender to that receiver (`magnitude_rank` below
+`Run_LIANA_magnitude_threshold`, 0.05 by default). It counts interactions, it
+does not show how strong they are. Every pair of cell types with at least one
+significant interaction gets an arrow. For how to read the circle plots in more
+detail, see [module1 in Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#module1).
 
 :::{figure} ../_static/forebrain_m0_m3/Circle_plot_all.png
 :alt: Cell-cell communication network of all cells
@@ -399,21 +378,9 @@ number of significant interactions from one cell type to another.
 `Circle_plot_all.png`
 :::
 
-`Signaling_strength_heatmap.png` shows the same network as numbers: each cell is
-the mean `-log10(magnitude_rank)` from a sender (row) to a receiver (column),
-where a higher value is stronger. A `0.00` means no significant interaction, as
-for most senders to Pan-gabaergic cells.
-
-:::{figure} ../_static/forebrain_m0_m3/Signaling_strength_heatmap.png
-:alt: Heatmap of signaling strength between cell types
-:width: 100%
-
-`Signaling_strength_heatmap.png`
-:::
-
 `Bubble_singleGroup_top20.png` and `Bubble_singleGroup_all.png` are bubble plots
-of the top 20 pairs and of all significant pairs. They are very wide, so click
-the plot to open its PDF, where you can zoom in.
+of the top 20 interactions and of all significant pairs. They are very wide, so
+click the plot to open its PDF, where you can zoom in.
 
 :::{figure} ../_static/forebrain_m0_m3/Bubble_singleGroup_top20.png
 :alt: Bubble plot of the top 20 pairs
@@ -423,7 +390,24 @@ the plot to open its PDF, where you can zoom in.
 `Bubble_singleGroup_top20.png`
 :::
 
-`docking_protein_list.txt`, the input of module3, has these 8 proteins:
+`docking_protein_list.csv` has the 8 proteins for module3. module1 takes the
+top 20 interactions (`Run_LIANA_top_n`). The same protein can appear in several
+of them, so each protein is listed once. `role` is `both` when a protein is a
+ligand in one pair and a receptor in another:
+
+| protein | role | n_lr_pairs | lr_pairs |
+|---|---|---|---|
+| NRXN3 | both | 3 | NLGN1 -> NRXN3; NRXN3 -> NLGN1; NXPH1 -> NRXN3 |
+| NLGN1 | both | 2 | NLGN1 -> NRXN3; NRXN3 -> NLGN1 |
+| PTN | ligand | 2 | PTN -> PTPRS; PTN -> PTPRZ1 |
+| DCC | receptor | 1 | DSCAM -> DCC |
+| DSCAM | ligand | 1 | DSCAM -> DCC |
+| NXPH1 | ligand | 1 | NXPH1 -> NRXN3 |
+| PTPRS | receptor | 1 | PTN -> PTPRS |
+| PTPRZ1 | receptor | 1 | PTN -> PTPRZ1 |
+
+`docking_protein_list.txt`, the input of module3, has the same 8 proteins, one
+per line:
 
 ```text
 NRXN3, NLGN1, PTN, DCC, DSCAM, NXPH1, PTPRS, PTPRZ1
@@ -536,8 +520,8 @@ module3 does not dock these TFs automatically. To dock them, see
 
 ### module3
 
-The files are the same as in NB_M1+M3, so see
-[module3 in NB_M1+M3](nb-m1-m3.md#module3) for what each file holds. In the
+The files are the same as in Neuroblastoma drug discovery (M1+M3), so see
+[module3 in Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#module3) for what each file holds. In the
 reference run:
 
 - 7 of the 8 receptor structures are AlphaFold models. PTN uses an experimental
@@ -567,4 +551,4 @@ come from PubChem.
 ## Next
 
 To run only module1 and module3 on a count matrix, see
-[NB_M1+M3](nb-m1-m3.md).
+[Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md).

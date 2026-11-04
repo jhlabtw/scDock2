@@ -40,27 +40,8 @@ def _sig(df):
 
 def _circle_counts(df):
         """Significant interactions per sender->receiver pair (CellChat's edge weight)."""
-        d = df[df["magnitude_rank"] < CFG.LIANA_MAG_THR]
+        d = _sig(df)
         return d.groupby(["source", "target"]).size()
-
-
-def _heatmap_celltype(df, path):
-        # sender x receiver signalling strength for a single group
-        import seaborn as sns
-        mat = df.groupby(["source", "target"])["-log10_magnitude_rank"].mean().unstack(fill_value=0)
-        if mat.empty:
-            print(f"    [Run_LIANA] no interactions for {path}; skipped"); return
-        # cell-type names are long, so give each row/column a generous fixed extent and
-        # slant the x labels; otherwise tight_layout squeezes the cells to a few pixels.
-        fig, ax = plt.subplots(figsize=(mat.shape[1] * 1.1 + 4.5, mat.shape[0] * 0.75 + 3.5))
-        sns.heatmap(mat, ax=ax, cmap="YlOrRd", annot=True, fmt=".2f", linewidths=0.3,
-                    square=True, annot_kws={"fontsize": 8},
-                    cbar_kws={"label": "Mean -log10(magnitude_rank)", "shrink": 0.6})
-        ax.set_title("Signaling Strength (sender -> receiver)", fontsize=13, pad=12)
-        ax.set_xlabel("Receiver", labelpad=8); ax.set_ylabel("Sender", labelpad=8)
-        ax.set_xticklabels(ax.get_xticklabels(), rotation=40, ha="right", fontsize=9)
-        ax.set_yticklabels(ax.get_yticklabels(), rotation=0, fontsize=9)
-        savefig(fig, path); plt.close()
 
 
 def _circle(df, label, path, node_order=None, vmax=None, min_edge=None):
@@ -106,7 +87,9 @@ def _circle(df, label, path, node_order=None, vmax=None, min_edge=None):
                                arrowsize=25, connectionstyle="arc3,rad=0.1")
         ax.set_title(f"Cell-Cell Communication Network — {label}\n"
                      f"edge = number of significant interactions "
-                     f"(magnitude_rank < {CFG.LIANA_MAG_THR})",
+                     f"(magnitude_rank < {CFG.LIANA_MAG_THR}"
+                     + (f", specificity_rank < {CFG.LIANA_SPEC_THR}" if CFG.LIANA_SPEC_THR is not None else "")
+                     + ")",
                      fontsize=14, pad=15)
         ax.axis("off")
         sm = plt.cm.ScalarMappable(cmap=plt.cm.YlOrRd, norm=plt.Normalize(0, hi))
@@ -139,6 +122,9 @@ def _diff_table(rg1, rg2, g1, g2, comparison_type="absolute"):
         m["higher_group"] = np.where(m["mag_diff"] > 0, g2, g1)
         m[f"sig_{g1}"] = r1 < CFG.LIANA_MAG_THR
         m[f"sig_{g2}"] = r2 < CFG.LIANA_MAG_THR
+        if CFG.LIANA_SPEC_THR is not None:                   # same rule as _sig, applied per group
+            m[f"sig_{g1}"] &= m[f"specificity_rank_{g1}"] < CFG.LIANA_SPEC_THR
+            m[f"sig_{g2}"] &= m[f"specificity_rank_{g2}"] < CFG.LIANA_SPEC_THR
         m["sig_either"] = m[f"sig_{g1}"] | m[f"sig_{g2}"]
         m["_rank_block"] = (m["comparison"] != "both").astype(int)   # both-groups rows first
         # "directional" ranks by the signed difference, so the pairs stronger in g2 sit at
@@ -267,11 +253,14 @@ def protein_list(sel):
         return out[cols]
 
 
-def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending):
+def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending, lr_rows=None):
         """Write the top-N L-R table and the protein list that goes to docking.
 
         Three files, because the list alone is not traceable:
-          top{N}_LR_{tag}.csv      the L-R pairs behind the list, in the figure's order.
+          top{N}_LR_{tag}.csv      the top-N cell-pair rows behind the list (lr_rows), one row
+                                   per sender->receiver cell-pair, so the same L-R can appear
+                                   in several rows. Falls back to sel (one row per distinct
+                                   L-R) when lr_rows is not given.
                                    ligand/receptor duplicate ligand_complex/receptor_complex
                                    under the names scDock's Vina_Docking.R reads.
           docking_protein_list.csv protein, role, how many of the N pairs it appears in
@@ -279,7 +268,8 @@ def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending):
         """
         import os
         LR = ["ligand_complex", "receptor_complex"]
-        top = sel.sort_values(sort_col, ascending=ascending).reset_index(drop=True)
+        rows = sel if lr_rows is None else lr_rows
+        top = rows.sort_values(sort_col, ascending=ascending, kind="stable").reset_index(drop=True)
         top.insert(0, "rank", range(1, len(top) + 1))
         top["ligand"] = top["ligand_complex"]                # scDock's Vina_Docking.R column names
         top["receptor"] = top["receptor_complex"]
@@ -293,7 +283,8 @@ def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending):
         with open(txt_path, "w") as fh:
             fh.write("".join(f"{p}\n" for p in prot["protein"]))
         n_both = int((prot["role"] == "both").sum())
-        print(f"    [Run_LIANA] top {top_n} L-R pairs ({len(top)} distinct) -> {os.path.basename(lr_path)}")
+        n_lr = len(top[LR].drop_duplicates())
+        print(f"    [Run_LIANA] top {top_n} cell-pair rows ({n_lr} distinct L-R) -> {os.path.basename(lr_path)}")
         print(f"    [Run_LIANA] {len(prot)} unique proteins for docking "
               f"({int((prot['role'] == 'ligand').sum())} ligand, "
               f"{int((prot['role'] == 'receptor').sum())} receptor, {n_both} both) "

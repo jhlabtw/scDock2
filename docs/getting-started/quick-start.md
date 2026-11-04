@@ -32,15 +32,15 @@ python scripts/run_pipeline.py \
     --output_dir outputs/run
 ```
 
-These commands use the settings in the YAML files under `configs/`. Each
-module has many parameters you can adjust there, such as QC thresholds,
-clustering resolution and species. See the
-[Configuration Reference](../configuration.md) for the common ones and where
-to find the rest.
+These commands use the settings in the YAML files under `configs/`. Each of
+module0, module1, module2 and module3 has a few settings you have to fill in
+yourself, such as your input files and species. The rest can stay at their
+defaults, and the pipeline runs to the end. See the
+[Configuration Reference](../configuration.md) for which settings are
+required and which are optional.
 
-`run_pipeline.py` runs module0, module1, module2 and module3 in that order,
-each as its own subprocess so that their heavy, sometimes conflicting
-dependencies stay separate. Between modules it passes the files on for you:
+`run_pipeline.py` runs module0, module1, module2 and module3 in that order.
+Between modules it passes the files on for you:
 
 - module0's `.h5ad` becomes module1's input.
 - module1's two `.h5ad` files become module2's inputs.
@@ -49,8 +49,8 @@ dependencies stay separate. Between modules it passes the files on for you:
   stays in module1's extras folder.
 
 `NGC_API_KEY` and `DRUG_FOLDER` always come from `--module3_config`, never
-from `run_pipeline.py`'s own flags. module3 only receives module1's list,
-never module2's results, even in a full run. To dock module2's key TFs, see
+from `run_pipeline.py`'s own flags. In a full run, module3 only receives
+module1's list, not module2's results. To dock module2's key TFs, see
 [Docking key TFs from module2](../tutorials/module3.md#docking-key-tfs-from-module2).
 
 ## Run only some of the modules
@@ -79,8 +79,6 @@ A few rules apply:
   below).
 - module3 is a special case: it reads **module1**'s output, not module2's.
   Selecting `--module 2,3` therefore wires nothing into module3.
-- Nothing checks that a file you set by hand is in the right format, so an
-  error only shows up once that module's script is partway through running.
 
 | If you select | but not | Set this in its config |
 | ------ | ------ | ---- |
@@ -88,33 +86,11 @@ A few rules apply:
 | module2 | module1 | `adata` in `--module2_config` |
 | module3 | module1 | `PROJECT_FOLDER` in `--module3_config`, a folder that already contains `protein_list.txt` |
 
-`NGC_API_KEY` and `DRUG_FOLDER` are always required for module3, whether or
-not module1 is selected. See the [Configuration Reference](../configuration.md)
-for every setting.
-
-For example, to continue from an existing `module1_processed.h5ad` into
-module2 and module3, set `adata` in `configs/module2_config.yaml` and
-`PROJECT_FOLDER` in `configs/module3_config.yaml`, then run:
-
-```bash
-python scripts/run_pipeline.py \
-    --module 2,3 \
-    --module2_config configs/module2_config.yaml \
-    --module3_config configs/module3_config.yaml \
-    --output_dir outputs/run
-```
-
-## Options of run_pipeline.py
-
-| Flag | Meaning |
-|---|---|
-| `--module` | Which modules to run, for example `--module 0 1 2 3` or `--module 1,2`. Default: all four. They always run in 0→1→2→3 order, whatever order you type. |
-| `--module0_config` | Required if module0 is selected. |
-| `--module1_config` | Optional when module0 also runs in the same invocation (module1's own defaults are used if you leave it out). Required when module1 is the first selected module, to supply `Load_QC_input_files` and `Load_QC_input_type`. |
-| `--module2_config` | Required if module2 is selected. |
-| `--module3_config` | Required if module3 is selected. It always supplies `NGC_API_KEY` and `DRUG_FOLDER`, and `PROJECT_FOLDER` too unless module1 also runs in the same invocation. |
-| `--output_dir` | Required. The base folder for every module's output. |
-| `-v` / `--verbose` | Passed through to each step. |
+The modules you select still need their own required settings, such as the
+reference for module0 and the species for module1 and module2. For module3,
+`NGC_API_KEY` and `DRUG_FOLDER` are always required, whether or not module1 is
+selected. See the [Configuration Reference](../configuration.md) for which
+settings are required.
 
 ## Output layout
 
@@ -155,24 +131,11 @@ the modules that ran. To see what to expect in each module's results, read
 └── pipeline_timing.txt
 ```
 
-- `module1_processed.h5ad` and `module1_processed_hvg.h5ad` carry the *same*
-  clustering/annotation/UMAP in `.obs`/`.obsm`. They only differ in what `.X`
-  (and the gene set) holds: module2's `GRNinference.py` and
-  `KeyTFidentification.py` read the raw-count file, and `processDataAddGRN.py`
-  reads the HVG file, which already has PCA/neighbors/UMAP computed. See the
-  [Module 1 Tutorial](../tutorials/module1.md#check-the-results)
-  for why.
 - module3's `protein_list.txt` is a **copy**, so the original
   `docking_protein_list.txt` stays in `module1_processed_gpu_extras/` and you
   can always check which proteins were selected for docking. It is only
   created when module1 is in this run's `--module`. module3 reads nothing
   else from `module1_processed_gpu_extras/`.
-- module2's `key_TF_table.csv` is a separate ranking of GRN transcription
-  factors. module3 does **not** use it automatically; module3's target list
-  always comes from module1's LIANA output (see [About scDock2](../index.md)),
-  even in a full run. To dock the key TFs, prepare them as your own protein
-  list and run module3 on its own, see
-  [Docking key TFs from module2](../tutorials/module3.md#docking-key-tfs-from-module2).
 
 ## Next
 

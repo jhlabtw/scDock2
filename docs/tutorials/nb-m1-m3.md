@@ -1,9 +1,7 @@
-# NB_M1+M3
+# Neuroblastoma drug discovery (M1+M3)
 
 This example runs **module1 and module3 only**, on a public scRNA-seq dataset
-of human neuroblastoma from Verhoeven BM, Mei S, Olsen TK, et al. The immune
-cell atlas of human neuroblastoma. *Cell Reports Medicine* 3, 100657 (2022).
-[doi:10.1016/j.xcrm.2022.100657](https://doi.org/10.1016/j.xcrm.2022.100657).
+of human neuroblastoma (see [References](../references.md#example-datasets)).
 It starts from downloading the data and ends with a table that ranks 43 common
 drugs by how strongly they are predicted to bind the candidate proteins.
 module0 and module2 are not run.
@@ -153,8 +151,7 @@ and can be deleted.
 
 ## Step 2: Download the 43 drugs
 
-The 43 drugs are the same as in the original scDock tutorial. Their CAS numbers
-are in `examples/drug_dataset/cas.txt`. This command downloads the 3D structure
+The CAS numbers of the 43 drugs are in `examples/drug_dataset/cas.txt`. This command downloads the 3D structure
 (SDF) of each drug from PubChem:
 
 ```bash
@@ -175,7 +172,11 @@ You can save the drugs anywhere, not only inside the repository. Unlike the
 module1 data, they are read by module3 directly, not through a container. Just
 set `DRUG_FOLDER` in the module3 config to the folder (Step 3).
 
-To use your own list of drugs, see [The drug list](module3.md#the-drug-list).
+The 43 drugs are only the example. The repository also has the full
+FDA-approved drug list (`examples/drug_dataset/fda_202509/fda.txt`, 1829 CAS
+numbers). Only the drugs that have a 3D structure in PubChem are kept once
+you download it. To use it, or your own list, see
+[The drug list](module3.md#the-drug-list).
 
 ## Step 3: Copy and edit the configs
 
@@ -191,8 +192,9 @@ cp examples/Neuroblastoma_M1andM3/config/module1_config.yaml my_configs/NB/
 cp examples/Neuroblastoma_M1andM3/config/module3_config.yaml my_configs/NB/
 ```
 
-Open the copies in a text editor. These are the settings for the input, which
-you change if you put the data somewhere else:
+Open the copies in a text editor. The table lists the settings that point to
+your files. They already match where Step 1 and Step 2 save the data, so you
+only change them if you saved the files somewhere else or use your own data:
 
 | File | Setting | Value in the example | What to put |
 |---|---|---|---|
@@ -201,11 +203,8 @@ you change if you put the data somewhere else:
 | `module3_config.yaml` | `DRUG_FOLDER` | `./data/drugs/sdf43` | The path to the folder of your drugs (`.sdf` files). |
 | `module3_config.yaml` | `NGC_API_KEY` | empty | Leave it empty and export `NGC_API_KEY` instead. |
 
-These values already match where the commands in Step 1 and Step 2 save the
-files, so you can leave them as they are. Change them only if you saved the
-files somewhere else, or if you use your own data. The paths are relative to the
-repository root, and the two module1 paths have to stay inside the repository
-(see Step 1).
+The paths are relative to the repository root, and the two module1 paths have
+to stay inside the repository (see Step 1).
 
 You don't set the output in the configs. All the results are saved in the
 `--output_dir` you give to `run_pipeline.py` in Step 4.
@@ -214,14 +213,16 @@ The example configs differ from the default ones in these settings:
 
 | Setting | Value |
 |---|---|
-| `Load_QC_input_type` | `multi10x` |
 | `Load_QC_species` | `human` |
-| `Normalization_Scale_nVariableFeatures` | `3000` |
-| `Run_Integration_run_integration` | `false` |
 | `Markers_Annotation_tissue_type` | `Neuroblastoma` |
 | `Run_LIANA_resource` | `consensus` |
-| `Run_LIANA_multigroup`, `Run_LIANA_group_key`, `Run_LIANA_groups` | `true`, `risk`, `["Low", "High"]` |
-| `Run_LIANA_comparison_type` | `directional` (keeps only the pairs that are stronger in High) |
+| `Run_LIANA_multigroup` | `true`, to compare two groups (it is `false` in the default config) |
+| `Run_LIANA_group_key` | `risk`, the column of the sample information CSV that holds the group of each sample. The default is `group`, so if your column has another name, like `risk` here, set this to that name |
+| `Run_LIANA_groups` | `["Low", "High"]`, the two groups to compare. The first is the baseline and the second is the group being tested. The default `Run_LIANA_comparison_type` is `directional`, which keeps only the pairs that are stronger in the second group, High |
+
+The other settings keep their defaults. See the
+[Configuration Reference](../configuration.md) for everything else you can
+change.
 
 ## Step 4: Run
 
@@ -334,6 +335,10 @@ would have picked (PC 7). `ElbowPlot_cumvar.png` shows the cumulative variance:
 the 50 components hold 30.0% of it, and the first 7 hold 19.2%. The `.pdf` files
 with the same names hold the same plots.
 
+The number of components was set to 50 in the config, but module1 still draws
+the elbow plots, so you can see where the elbow would have been. This is
+normal.
+
 :::{figure} ../_static/nb_m1_m3/ElbowPlot.png
 :alt: Elbow plot of the PCA
 :width: 70%
@@ -375,10 +380,7 @@ by sample.
   cell type (columns `cluster`, `cellName`, `score`). The highest score gives
   the label.
 
-scType found 13 cell types: T cell 29,594; Neuroendocrine tumor cell 17,504; NK
-cell 6,148; Monocyte 4,642; B cell 4,601; Mesenchyme 4,595; Macrophage 4,310;
-Endothelial cell 3,317; Unknown 3,057; Fibroblast 1,494; Schwann cell 646;
-Plasmacytoid dendritic cell 437; Neuron 12.
+scType found 12 cell types, and 3,057 cells are labelled Unknown.
 
 :::{figure} ../_static/nb_m1_m3/umap_celltype_sctype.png
 :alt: UMAP coloured by cell type
@@ -400,22 +402,23 @@ is Intermediate, so it is left out.
 - `multiGroup_significant_LR.csv`: the comparison of Low and High. It has the
   rank scores of both groups, `mag_diff` (the difference between them) and
   `higher_group` (the group where the pair is stronger).
-- `top20_LR_multiGroup.csv`: the top-ranked pairs, with a `rank` column. The
-  top 20 pairs, with duplicates removed, are these 6 ligand-receptor pairs, all
-  stronger in High:
-
-| Source to target | Ligand to receptor |
-|---|---|
-| Unknown to NK cell | B2M to KLRD1 |
-| Schwann cell to Macrophage | VIM to CD44 |
-| Endothelial cell to NK cell | LGALS1 to PTPRC |
-| NK cell to Schwann cell | TGFB1 to ITGB8 |
-| Endothelial cell to Schwann cell | APP to CD74 |
-| NK cell to NK cell | HLA-B to KLRD1 |
 
 `Circle_plot_Low.png` and `Circle_plot_High.png` show which cell types signal to
-which, for each group. Each line is the number of significant interactions
-(`magnitude_rank` < 0.05) from one cell type to another.
+which, one plot for each group. How to read them:
+
+- **Circles and arrows.** Each circle is a cell type. An arrow goes from the
+  sender cell type to the receiver cell type.
+- **What an arrow means.** Its thickness and colour is the **number** of
+  significant ligand-receptor interactions from that sender to that receiver,
+  counted in that group alone. An interaction is significant when its
+  `magnitude_rank` is below `Run_LIANA_magnitude_threshold` (0.05 by default,
+  and you can change it). It counts interactions, it does not show how strong
+  they are.
+- **Not every arrow is drawn.** A missing arrow does not mean there is no
+  interaction. See `Run_LIANA_circle_min_edge` in the
+  [Configuration Reference](../configuration.md#module1).
+- **The two plots can be compared directly.** They use the same cutoff and the
+  same colour scale.
 
 :::{figure} ../_static/nb_m1_m3/Circle_plot_Low.png
 :alt: Cell-cell communication network of the Low group
@@ -433,8 +436,8 @@ which, for each group. Each line is the number of significant interactions
 
 `Bubble_comparison_LowvsHigh_all.png` and `Bubble_comparison_LowvsHigh_top20.png`
 are bubble plots of the Low vs High comparison, for all pairs and for the top
-20. They are very wide, so they are too small to read on this page. Click a
-plot to open its PDF, where you can zoom in.
+20 interactions. They are very wide, so they are too small to read on this
+page. Click a plot to open its PDF, where you can zoom in.
 
 :::{figure} ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_top20.png
 :alt: Bubble plot of the top 20 differential pairs
@@ -454,9 +457,26 @@ plot to open its PDF, where you can zoom in.
 
 #### The proteins for module3
 
-- `docking_protein_list.csv`: the 11 proteins for module3. The columns are
-  `protein`, `role` (`ligand`, `receptor` or `both`), `n_lr_pairs` and
-  `lr_pairs`.
+- `docking_protein_list.csv`: the 11 proteins for module3. module1 takes the
+  top 20 interactions (`Run_LIANA_multigroup_top_n`). The same protein can
+  appear in several of them, so each protein is listed once. The columns are
+  `protein` (the gene name), `role` (`ligand`, `receptor` or `both`),
+  `n_lr_pairs` and `lr_pairs` (the ligand-receptor pairs it is in):
+
+  | protein | role | n_lr_pairs | lr_pairs |
+  |---|---|---|---|
+  | KLRD1 | receptor | 2 | B2M -> KLRD1; HLA-B -> KLRD1 |
+  | APP | ligand | 1 | APP -> CD74 |
+  | B2M | ligand | 1 | B2M -> KLRD1 |
+  | CD44 | receptor | 1 | VIM -> CD44 |
+  | CD74 | receptor | 1 | APP -> CD74 |
+  | HLA-B | ligand | 1 | HLA-B -> KLRD1 |
+  | ITGB8 | receptor | 1 | TGFB1 -> ITGB8 |
+  | LGALS1 | ligand | 1 | LGALS1 -> PTPRC |
+  | PTPRC | receptor | 1 | LGALS1 -> PTPRC |
+  | TGFB1 | ligand | 1 | TGFB1 -> ITGB8 |
+  | VIM | ligand | 1 | VIM -> CD44 |
+
 - `docking_protein_list.txt`: the same proteins, one gene name per line. This is
   the input of module3:
 
@@ -569,4 +589,4 @@ top of `TGFB1.csv`:
 ## Next
 
 To run all four modules, from fastq files to docking, see
-[Forebrain_M0toM3](forebrain-m0-m3.md).
+[Forebrain development (M0 to M3)](forebrain-m0-m3.md).
