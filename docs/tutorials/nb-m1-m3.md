@@ -192,8 +192,9 @@ cp examples/Neuroblastoma_M1andM3/config/module1_config.yaml my_configs/NB/
 cp examples/Neuroblastoma_M1andM3/config/module3_config.yaml my_configs/NB/
 ```
 
-Open the copies in a text editor. These are the settings for the input, which
-you change if you put the data somewhere else:
+Open the copies in a text editor. The table lists the settings that point to
+your files. They already match where Step 1 and Step 2 save the data, so you
+only change them if you saved the files somewhere else or use your own data:
 
 | File | Setting | Value in the example | What to put |
 |---|---|---|---|
@@ -202,11 +203,8 @@ you change if you put the data somewhere else:
 | `module3_config.yaml` | `DRUG_FOLDER` | `./data/drugs/sdf43` | The path to the folder of your drugs (`.sdf` files). |
 | `module3_config.yaml` | `NGC_API_KEY` | empty | Leave it empty and export `NGC_API_KEY` instead. |
 
-These values already match where the commands in Step 1 and Step 2 save the
-files, so you can leave them as they are. Change them only if you saved the
-files somewhere else, or if you use your own data. The paths are relative to the
-repository root, and the two module1 paths have to stay inside the repository
-(see Step 1).
+The paths are relative to the repository root, and the two module1 paths have
+to stay inside the repository (see Step 1).
 
 You don't set the output in the configs. All the results are saved in the
 `--output_dir` you give to `run_pipeline.py` in Step 4.

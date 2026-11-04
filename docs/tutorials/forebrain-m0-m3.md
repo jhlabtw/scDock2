@@ -215,8 +215,9 @@ mkdir -p my_configs/Forebrain
 cp examples/Forebrain_M0toM3/configs/module*_config.yaml my_configs/Forebrain/
 ```
 
-Open the copies in a text editor. These are the settings for the input, which
-you change if you put the data somewhere else:
+Open the copies in a text editor. The table lists the settings that point to
+your files. They already match where Steps 1 to 4 save the data, so you only
+change them if you saved the files somewhere else or use your own data:
 
 | File | Setting | Value in the example | What to put |
 |---|---|---|---|
@@ -229,10 +230,6 @@ you change if you put the data somewhere else:
 | `module2_config.yaml` | `feathers_path`, `motif_path` | `./data/scenic/human/...` | The paths to the cisTarget `.feather` files and the motif `.tbl` file from Step 3. |
 | `module3_config.yaml` | `DRUG_FOLDER` | `./data/drugs/sdf43` | The path to the folder of your drugs (`.sdf` files) from Step 4. |
 | `module3_config.yaml` | `NGC_API_KEY` | empty | Leave it empty and export `NGC_API_KEY` instead. |
-
-These values already match where the commands in Steps 1 to 4 save the files,
-so you can leave them as they are. Change them only if you saved the files
-somewhere else, or if you use your own data.
 
 The paths are relative to the repository root. module1's input is not in this
 table, because module0's result is passed to it automatically.
