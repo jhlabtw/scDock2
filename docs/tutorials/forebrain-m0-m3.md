@@ -245,25 +245,9 @@ are written to the `kb_count.samples[].output_dir`, `reference.tmp_dir` and
 
 `kb_count.threads` is 24, so change it to fit your machine.
 
-The example configs differ from the default ones in these settings:
-
-| Module | Setting |
-|---|---|
-| module0 | `kb count --workflow nac`, `technology: 10xv2`, `filter: bustools`, `sum: total` |
-| module1 | `Load_QC_species: human`, `Markers_Annotation_tissue_type: brain`, 2000 highly variable genes, Leiden resolution 1.0, 50 PCs, no Harmony |
-| module1 | `Run_LIANA_resource: consensus`, top 20 interactions |
-| module2 | `species: human`, `processing: true`, `class_key: cell_type`, all TFs kept |
-
-See the [Configuration Reference](../configuration.md) for what each setting
-does.
-
-The example keeps the default definition of a significant interaction: its
-`magnitude_rank` is below `Run_LIANA_magnitude_threshold`, which is `0.05`, and
-`Run_LIANA_specificity_threshold` is not used (`null`). You can change both. A
-lower `magnitude_rank` threshold keeps fewer, stronger interactions, and a
-higher one keeps more. They decide which interactions are counted in the
-circle plot and which ones can enter the top 20, so they also change the
-proteins that go to module3.
+The other settings keep their defaults. See the
+[Configuration Reference](../configuration.md) for everything else you can
+change.
 
 ## Step 6: Run
 
@@ -367,16 +351,11 @@ The results:
 |---|---|
 | Before and after QC | 13,154 and 12,984 cells (5,323 from SRR6470906 and 7,661 from SRR6470907); 36,601 and 27,691 genes |
 | Clustering | 50 principal components (35.7% of the variance; the scree elbow would have picked PC 7, 20.5%), Leiden resolution 1.0, 32 clusters |
-| Cell types | 18, see below |
+| Cell types | 17, see below |
 | LIANA | 108,844 interactions in `liana_results.csv`, 6,280 of them significant (`magnitude_rank` < 0.05) in `singleGroup_significant_LR.csv` |
 | Proteins for module3 | 8 |
 
-scType found 18 cell types: Bergmann glial cell 2,399; Pan-gabaergic 2,095;
-GABAergic neuron 1,286; Neuroblast 1,162; Neural stem cell 1,160; Ganglion cell
-817; Glutamatergic neuron 732; Immature neuron 637; Ependymal cell 623;
-Cajal-Retzius cell 575; Neuron 524; Unknown 365; Purkinje neuron 260; Smooth
-muscle cell 112; Olfactory ensheathing glia 87; Oligodendrocyte precursor cell
-60; Microglia cell 53; Endothelial cell 37.
+scType found 17 cell types, and 365 cells are labelled Unknown.
 
 :::{figure} ../_static/forebrain_m0_m3/umap_celltype_sctype.png
 :alt: UMAP coloured by cell type
