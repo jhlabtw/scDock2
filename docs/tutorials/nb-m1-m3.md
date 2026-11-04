@@ -215,23 +215,16 @@ The example configs differ from the default ones in these settings:
 
 | Setting | Value |
 |---|---|
-| `Load_QC_input_type` | `multi10x` |
 | `Load_QC_species` | `human` |
-| `Normalization_Scale_nVariableFeatures` | `3000` |
-| `Run_Integration_run_integration` | `false` |
 | `Markers_Annotation_tissue_type` | `Neuroblastoma` |
 | `Run_LIANA_resource` | `consensus` |
 | `Run_LIANA_multigroup` | `true`, to compare two groups (it is `false` in the default config) |
 | `Run_LIANA_group_key` | `risk`, the column of the sample information CSV that holds the group of each sample. The default is `group`, so if your column has another name, like `risk` here, set this to that name |
-| `Run_LIANA_groups` | `["Low", "High"]`, the two groups to compare. The first is the baseline and the second is the group being tested |
-| `Run_LIANA_comparison_type` | `directional`, which keeps only the pairs that are stronger in the second group, High |
+| `Run_LIANA_groups` | `["Low", "High"]`, the two groups to compare. The first is the baseline and the second is the group being tested. The default `Run_LIANA_comparison_type` is `directional`, which keeps only the pairs that are stronger in the second group, High |
 
-The example keeps the default definition of a significant interaction: its
-`magnitude_rank` is below `Run_LIANA_magnitude_threshold`, which is `0.05`. You
-can change it. A lower value keeps fewer, stronger interactions, and a higher
-value keeps more. It decides which interactions are counted in the circle
-plots, and which ones can enter the top 20, so it also changes the proteins
-that go to module3.
+The other settings keep their defaults. See the
+[Configuration Reference](../configuration.md) for everything else you can
+change.
 
 ## Step 4: Run
 
