@@ -87,7 +87,10 @@ Optional:
 |---|---|
 | `include_ambiguous` | Add the `ambiguous` layer to `spliced`, so `spliced` is `mature` + `ambiguous`. Default `true`. Set `false` to use `mature` alone as `spliced`. |
 | `class_key` | The `adata.obs` column the velocity plot is coloured by. Default `leiden`. Set it to `cell_type` to colour by module1's annotation. |
-| `top_n_tfs` | Keep only the top N transcription factors by out-degree. By default every identified TF is kept. |
+| `key_tf_method` | How the key transcription factors (TFs) are found. Default `regulon_activity`: score each TF's regulon in the GRN that RegVelo learned, in every cell, and keep the TFs whose program is running in enough cells (`TF_list_global.txt`). Needs a GPU. `out_degree`: rank the TFs of the prior GRN by how many genes each one regulates (`key_TF_table.csv`). See the [Module 2 Tutorial](tutorials/module2.md#what-module2-does). |
+| `min_frac_active` | `regulon_activity` only. A TF is a key TF when its program is significantly running in at least this fraction of cells. Default `0.1`. |
+| `min_frac_expressed` | `regulon_activity` only. ...and its own mRNA is detected in at least this fraction of cells. Default `0.1`. |
+| `top_n_tfs` | `out_degree` only. Keep only the top N transcription factors by out-degree. By default every identified TF is kept. |
 
 ## module3
 

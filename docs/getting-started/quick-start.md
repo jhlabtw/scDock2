@@ -57,7 +57,7 @@ module1's list, not module2's results. To dock module2's key TFs, see
 
 `--module` picks which modules run, separated by spaces and/or commas, for
 example `--module 0 1 2 3` or `--module 1,2`. Omit it to run all four. For
-example, to stop after module2 and get `key_TF_table.csv`, skip
+example, to stop after module2 and get the key transcription factors, skip
 `--module3_config`:
 
 ```bash
@@ -119,7 +119,8 @@ the modules that ran. To see what to expect in each module's results, read
 │   ├── 02_process_add_grn/        # the data with the GRN attached
 │   ├── 03_regvelo_analysis/       # RNA velocity, trained model, figures
 │   ├── 04_key_tf_identification/
-│   │   └── key_TF_table.csv       # key transcription factors, ranked
+│   │   ├── key_TF_table_activity_global.csv  # every TF's activity
+│   │   └── TF_list_global.txt                # key transcription factors
 │   └── pipeline_timing.txt        # module2's own step timings
 ├── module3/
 │   ├── protein_list.txt           # copy of docking_protein_list.txt

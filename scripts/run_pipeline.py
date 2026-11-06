@@ -29,12 +29,12 @@ See each configs/moduleN_config.yaml for the exact key.
 Output layout under --output_dir (only the files for the modules actually
 run appear):
     module0_raw.h5ad
-    module1_processed.h5ad          (raw counts, full gene set -- GRNinference.py/
-                                      KeyTFidentification.py's input)
+    module1_processed.h5ad          (raw counts, full gene set -- GRNinference.py's input)
     module1_processed_hvg.h5ad      (log1p/HVG/PCA -- processDataAddGRN.py's input;
                                       see run_module1.py)
     module1_processed_gpu_extras/   (markers, LIANA tables, docking_protein_list.csv/.txt, ...)
-    module2/04_key_tf_identification/key_TF_table.csv   (+ module2's other subfolders)
+    module2/04_key_tf_identification/   (key TF table + TF_list_global.txt, or key_TF_table.csv
+                                         with key_tf_method: out_degree; + module2's other subfolders)
     module3/                        (module3's project folder -- see below)
       protein_list.txt              (copied here from module1_processed_gpu_extras/
                                       docking_protein_list.txt, only when module1 is
@@ -59,7 +59,7 @@ Example (everything):
         --module3_config configs/module3_config.yaml \\
         --output_dir outputs/run
 
-Example (stop after module2's key_TF_table.csv -- --module3_config is then not
+Example (stop after module2's key TFs -- --module3_config is then not
 needed and module3's project folder is not built):
     python run_pipeline.py \\
         --module0_config configs/module0_config.yaml \\
@@ -93,7 +93,7 @@ RUN_MODULE2 = os.path.join(SCRIPT_DIR, "module2", "run_module2.py")
 RUN_MODULE3 = os.path.join(SCRIPT_DIR, "module3", "run_module3.py")
 
 # Must match run_module2.py's own `run_full_pipeline()` output layout.
-KEY_TF_TABLE_RELPATH = os.path.join("04_key_tf_identification", "key_TF_table.csv")
+KEY_TF_DIR_RELPATH = "04_key_tf_identification"
 
 ALL_MODULES = (0, 1, 2, 3)
 MODULE_NAMES = {0: "module0", 1: "module1", 2: "module2", 3: "module3"}
@@ -213,7 +213,7 @@ def main() -> None:
     module1_out = os.path.join(output_dir, "module1_processed.h5ad")
     module1_out_hvg = os.path.join(output_dir, "module1_processed_hvg.h5ad")
     module2_dir = os.path.join(output_dir, "module2")
-    key_tf_table = os.path.join(module2_dir, KEY_TF_TABLE_RELPATH)
+    key_tf_dir = os.path.join(module2_dir, KEY_TF_DIR_RELPATH)
     # module3's project folder, built from module1's docking_protein_list.txt when module1
     # also runs in this invocation -- see run_step's module3 block and the module docstring.
     module3_dir = os.path.join(output_dir, "module3")
@@ -305,7 +305,7 @@ def main() -> None:
                 "(PROJECT_FOLDER from --module3_config)."
             )
     elif 2 in modules:
-        print(f"\nDone (module3 not run). Final candidate list: {key_tf_table}")
+        print(f"\nDone (module3 not run). Key TFs under: {key_tf_dir}")
     elif 1 in modules:
         print(f"\nDone (module2/3 not run). Final processed AnnData: {module1_out}")
     else:

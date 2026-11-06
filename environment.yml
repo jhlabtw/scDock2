@@ -56,4 +56,5 @@ dependencies:
       - scvi-tools==1.2.0 # module2: RegVelo_analysis.py
       - cellrank==2.0.7 # module2: RegVelo_analysis.py
       - mygene==3.2.2 # module2: GRNinference.py (Ensembl ID -> gene symbol)
+      - decoupler==2.1.4 # module2: KeyTFidentification.py (regulon_activity, ULM scoring)
       - git+https://github.com/dptech-corp/Uni-Dock.git@1.2.0#subdirectory=unidock_tools # module3: unidock_runner.py, matches conda unidock=1.2.0

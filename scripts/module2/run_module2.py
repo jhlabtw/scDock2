@@ -11,11 +11,15 @@ deliberately never imported into this process:
      to `adata.uns["skeleton"]`, flagging TF/velocity genes.
   3. `RegVelo_analysis.py`     — train a REGVELOVI model (GPU) and produce
      GRN-informed RNA velocity + latent time.
-  4. `KeyTFidentification.py`  — rank the prior GRN's TFs by out_degree /
-     degree / average expression -> `key_TF_table.csv`, module2's own
-     candidate target-gene ranking (module3's actual gene list instead comes
-     from module1's LIANA output, `docking_protein_list.txt` -- see
-     run_module3.py and run_pipeline.py).
+  4. `KeyTFidentification.py`  — identify key TFs, by `key_tf_method`:
+     - `regulon_activity` (default): score each TF's regulon in RegVelo's
+       refined GRN (step 3's trained model) per cell with decoupler's ULM ->
+       `key_TF_table_activity_global.csv` + `TF_list_global.txt`. Needs a GPU.
+     - `out_degree`: rank the prior GRN's TFs by out_degree / degree /
+       average expression -> `key_TF_table.csv`.
+     This is module2's own candidate list; module3's actual gene list instead
+     comes from module1's LIANA output, `docking_protein_list.txt` -- see
+     run_module3.py and run_pipeline.py.
 
 Output of each step is wired into the next step's input automatically, and
 the wall-clock time of every step (plus the total) is reported at the end.
@@ -25,9 +29,10 @@ adds the CLI on top.
 
 The four scripts above keep their own plain-flag CLIs untouched — `--config`
 here only replaces *this* script's own flags (`tf_list_path`/`feathers_path`/
-`motif_path`/`species`/`processing`/`include_ambiguous`/`class_key`/`top_n_tfs`), same as
+`motif_path`/`species`/`processing`/`include_ambiguous`/`class_key`/
+`key_tf_method`/`min_frac_active`/`min_frac_expressed`/`top_n_tfs`), same as
 run_module0.py/run_module1.py/run_module3.py, so run_pipeline.py can pass
-one `--module2_config` instead of forwarding seven individual flags.
+one `--module2_config` instead of forwarding each flag individually.
 
 --adata is optional: omit it (e.g. running module2 standalone, or as the
 first module in run_pipeline.py's --module selection, with no module1
@@ -35,7 +40,7 @@ output to hand it) and `adata` is read from --config instead.
 
 --adata-hvg is also optional: module1 now produces two files (see
 run_module1.py) -- --adata (raw counts, full gene set) goes to
-GRNinference.py/KeyTFidentification.py as before, while --adata-hvg
+GRNinference.py (and KeyTFidentification.py with key_tf_method: out_degree), while --adata-hvg
 (log1p-normalized, HVG-subset, scaled, with PCA/neighbors/UMAP already
 computed) goes to processDataAddGRN.py instead, so it can reuse module1's
 log1p/HVG/PCA rather than recomputing them. Omit --adata-hvg and
@@ -63,6 +68,7 @@ GRN_INFERENCE_SCRIPT = os.path.join(SCRIPT_DIR, "GRNinference.py")
 PROCESS_DATA_SCRIPT = os.path.join(SCRIPT_DIR, "processDataAddGRN.py")
 REGVELO_ANALYSIS_SCRIPT = os.path.join(SCRIPT_DIR, "RegVelo_analysis.py")
 KEY_TF_SCRIPT = os.path.join(SCRIPT_DIR, "KeyTFidentification.py")
+KEY_TF_METHODS = ("regulon_activity", "out_degree")
 
 
 def parse_args():
@@ -87,7 +93,7 @@ def parse_args():
     parser.add_argument(
         "--config", required=True,
         help="Path to module2's config YAML (`tf_list_path`/`feathers_path`/`motif_path`/"
-        "`species`/`processing`/`class_key`/`top_n_tfs`, see configs/module2_config.yaml). "
+        "`species`/`processing`/`class_key`/`key_tf_method`/..., see configs/module2_config.yaml). "
         "Also where `adata` goes when --adata is omitted.",
     )
     parser.add_argument("--output_dir", required=True,
@@ -127,10 +133,10 @@ def run_step(name, cmd):
 def identify_candidate_targets(key_tf_table_path):
     """Load KeyTFidentification.py's output table as module3's candidate list.
 
-    One dict per TF, same columns as `key_TF_table.csv` (`gene_name`,
-    `out_degree`, `degrees`, `average_expression`). Not used by this
-    module's own CLI (module3 reads the CSV itself), but handy for
-    notebooks/tests that want the candidate list without shelling out.
+    One dict per TF, same columns as the table (`key_TF_table_activity_global.csv`
+    for regulon_activity, `key_TF_table.csv` for out_degree). Not used by this
+    module's own CLI, but handy for notebooks/tests that want the candidate list
+    without shelling out.
     """
     import pandas as pd
 
@@ -148,6 +154,9 @@ def run_full_pipeline(
     processing=True,
     include_ambiguous=True,
     class_key="leiden",
+    key_tf_method="regulon_activity",
+    min_frac_active=None,
+    min_frac_expressed=None,
     top_n_tfs=None,
     python=sys.executable,
 ):
@@ -163,12 +172,18 @@ def run_full_pipeline(
     makes processDataAddGRN.py redo QC/normalize/HVG/PCA from scratch instead
     of reusing module1's.
 
+    key_tf_method: "regulon_activity" (default; min_frac_active /
+    min_frac_expressed apply, None = KeyTFidentification.py's own defaults) or
+    "out_degree" (top_n_tfs applies).
+
     Returns
     -------
-    dict with `grn_parquet`, `processed_adata`, `output_adata`, `key_tf_table`
-    (output file paths) and `timings`/`total_elapsed` (wall-clock seconds per
-    step).
+    dict with `grn_parquet`, `processed_adata`, `output_adata`, `key_tf_table`,
+    `key_tf_list` (output file paths; `key_tf_list` is None for out_degree) and
+    `timings`/`total_elapsed` (wall-clock seconds per step).
     """
+    if key_tf_method not in KEY_TF_METHODS:
+        raise ValueError(f"key_tf_method must be one of {KEY_TF_METHODS}, got {key_tf_method!r}")
     os.makedirs(output_dir, exist_ok=True)
     adata_hvg = adata_hvg or adata
 
@@ -223,21 +238,29 @@ def run_full_pipeline(
         ],
     )
     output_adata = os.path.join(regvelo_dir, "adata_regvelo_output.h5ad")
+    # RegVelo_analysis.py's own MODEL_NAME
+    regvelo_model = os.path.join(regvelo_dir, "regvelo_model_human")
 
-    # Step 4: key TF identification (ranks TFs from the same prior GRN used
-    # in step 2; uses the original raw `adata`, not RegVelo's processed one,
-    # since KeyTFidentification.py computes average expression itself from
-    # raw counts).
-    key_tf_cmd = [
-        python, KEY_TF_SCRIPT,
-        "--GRN", grn_parquet,
-        "--adata", adata,
-        "--output_dir", key_tf_dir,
-    ]
-    if top_n_tfs is not None:
-        key_tf_cmd += ["--top_n", str(top_n_tfs)]
-    timings["KeyTFidentification"] = run_step("4/4 KeyTFidentification", key_tf_cmd)
-    key_tf_table = os.path.join(key_tf_dir, "key_TF_table.csv")
+    # Step 4: key TF identification
+    key_tf_cmd = [python, KEY_TF_SCRIPT, "--method", key_tf_method, "--output_dir", key_tf_dir]
+    if key_tf_method == "regulon_activity":
+        # RegVelo's refined GRN, scored per cell on step 3's own adata/model
+        key_tf_cmd += ["--input", output_adata, "--model", regvelo_model]
+        if min_frac_active is not None:
+            key_tf_cmd += ["--min_frac_active", str(min_frac_active)]
+        if min_frac_expressed is not None:
+            key_tf_cmd += ["--min_frac_expressed", str(min_frac_expressed)]
+        key_tf_table = os.path.join(key_tf_dir, "key_TF_table_activity_global.csv")
+        key_tf_list = os.path.join(key_tf_dir, "TF_list_global.txt")
+    else:
+        # the prior GRN from step 1; raw `adata` because average expression is
+        # computed from raw counts
+        key_tf_cmd += ["--GRN", grn_parquet, "--adata", adata]
+        if top_n_tfs is not None:
+            key_tf_cmd += ["--top_n", str(top_n_tfs)]
+        key_tf_table = os.path.join(key_tf_dir, "key_TF_table.csv")
+        key_tf_list = None
+    timings["KeyTFidentification"] = run_step(f"4/4 KeyTFidentification ({key_tf_method})", key_tf_cmd)
 
     total_elapsed = time.perf_counter() - pipeline_start
 
@@ -246,6 +269,7 @@ def run_full_pipeline(
         "processed_adata": processed_adata,
         "output_adata": output_adata,
         "key_tf_table": key_tf_table,
+        "key_tf_list": key_tf_list,
         "timings": timings,
         "total_elapsed": total_elapsed,
     }
@@ -271,6 +295,11 @@ def main():
         sys.exit(1)
     adata_hvg = args.adata_hvg or config.get("adata_hvg")
 
+    key_tf_method = config.get("key_tf_method", "regulon_activity")
+    if key_tf_method not in KEY_TF_METHODS:
+        print(f"\nconfig error: `key_tf_method` must be one of {KEY_TF_METHODS}, got {key_tf_method!r}")
+        sys.exit(1)
+
     try:
         result = run_full_pipeline(
             adata=adata,
@@ -283,6 +312,9 @@ def main():
             processing=config.get("processing", True),
             include_ambiguous=config.get("include_ambiguous", True),
             class_key=config.get("class_key", "leiden"),
+            key_tf_method=key_tf_method,
+            min_frac_active=config.get("min_frac_active"),
+            min_frac_expressed=config.get("min_frac_expressed"),
             top_n_tfs=config.get("top_n_tfs"),
             python=args.python,
         )
@@ -306,6 +338,8 @@ def main():
     print(f"\nTiming report saved to {report_path}")
 
     print(f"\nmodule2 done. Candidate TF table: {result['key_tf_table']}")
+    if result["key_tf_list"]:
+        print(f"Key TF list: {result['key_tf_list']}")
 
 
 if __name__ == "__main__":

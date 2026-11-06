@@ -216,22 +216,29 @@ For where the project folder sits in a full pipeline run, see the
 
 By default module3 docks the proteins from module1's cell-cell communication
 results. But `protein_list.txt` is just a list of gene symbols, so you can
-also dock the key transcription factors (TFs) that module2 ranks in
-`key_TF_table.csv`. To do that:
+also dock the key transcription factors (TFs) that module2 finds in
+`TF_list_global.txt`. To do that:
 
 1. **Make a project folder** that contains a `protein_list.txt` built from
-   the key TF table. The first column of `key_TF_table.csv` is `gene_name`,
-   sorted from the most to the least important TF, so you can take the top
-   20 like this:
+   the key TF list. `TF_list_global.txt` already has one gene symbol per
+   line, the same format as `protein_list.txt`, so you can copy it:
 
    ```bash
    mkdir -p my_tf_project
+   cp outputs/run/module2/04_key_tf_identification/TF_list_global.txt \
+       my_tf_project/protein_list.txt
+   ```
+
+   If you ran module2 with `key_tf_method: out_degree`, build the list from
+   the first column of `key_TF_table.csv` instead, which is sorted from the
+   most to the least important TF. For example, the top 20:
+
+   ```bash
    cut -d, -f1 outputs/run/module2/04_key_tf_identification/key_TF_table.csv \
        | tail -n +2 | head -20 > my_tf_project/protein_list.txt
    ```
 
-   Change `20` to however many TFs you want to dock. If you also want the
-   proteins from module1, append its list to the file:
+   If you also want the proteins from module1, append its list to the file:
 
    ```bash
    cat outputs/run/module1_processed_gpu_extras/docking_protein_list.txt \

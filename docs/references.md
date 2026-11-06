@@ -143,6 +143,14 @@ RegDiffusion below, and mention flashSCENIC and its
   (2022).
   [doi:10.1038/s41587-021-01206-w](https://doi.org/10.1038/s41587-021-01206-w).
 
+**decoupler** scores each TF's regulon in every cell (the default key TF
+method, `key_tf_method: regulon_activity`):
+
+- Badia-i-Mompel P, Vélez Santiago J, Braunger J, et al. decoupleR: ensemble
+  of computational methods to infer biological activities from omics data.
+  *Bioinformatics Advances* 2, vbac016 (2022).
+  [doi:10.1093/bioadv/vbac016](https://doi.org/10.1093/bioadv/vbac016).
+
 **MyGene.info** (converting Ensembl IDs to gene symbols):
 
 - Xin J, Mark A, Afrasiabi C, et al. High-performance web services for

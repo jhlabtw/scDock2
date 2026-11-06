@@ -160,9 +160,9 @@ def main():
     print(f"Figures saved to: {figures_dir}")
     print(f"Output AnnData saved to: {output_h5ad}")
     print(
-        "To rank important TFs (in silico knock-out screening), run:\n"
-        f"  python KeyTFinference.py --input {output_h5ad} --model {model_path} "
-        f"--output_dir {args.output_dir}"
+        "To identify key TFs from this model's refined GRN, run:\n"
+        f"  python KeyTFidentification.py --input {output_h5ad} --model {model_path} "
+        f"--output_dir <output_dir>"
     )
 
 

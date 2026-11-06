@@ -1,7 +1,8 @@
 # module2 config — `run_module2.py --adata IN.h5ad --config configs/module2_config.yaml --output_dir OUT_DIR`
 #
 # Only replaces run_module2.py's own flags (tf_list_path/feathers_path/motif_path/
-# species/processing/include_ambiguous/class_key/top_n_tfs); the 4 real scripts it
+# species/processing/include_ambiguous/class_key/key_tf_method/min_frac_active/
+# min_frac_expressed/top_n_tfs); the 4 real scripts it
 # chains (GRNinference.py / processDataAddGRN.py / RegVelo_analysis.py /
 # KeyTFidentification.py) still take their own plain CLI flags when run standalone --
 # unaffected by this file.
@@ -26,4 +27,7 @@ include_ambiguous: true  # [boolean] Fold the 'ambiguous' layer into 'spliced' (
 class_key: cell_type  # [string] adata.obs column RegVelo_analysis.py colors its class-level velocity plot by. Default "leiden".
 
 # ── Key TF identification (KeyTFidentification.py) ─────────────────────────────
-# top_n_tfs: 50  # [integer/null] Keep only the top N TFs by out_degree. null = keep every identified TF. Default null.
+key_tf_method: regulon_activity  # [string] "regulon_activity" (default): score each TF's regulon in RegVelo's refined GRN per cell (decoupler ULM) -> key_TF_table_activity_global.csv + TF_list_global.txt. Needs a GPU. "out_degree": rank the prior GRN's TFs by number of targets -> key_TF_table.csv.
+# min_frac_active: 0.1     # [float] regulon_activity only. A TF enters TF_list_global.txt when its program is significantly active (positive) in at least this fraction of cells. Default 0.1.
+# min_frac_expressed: 0.1  # [float] regulon_activity only. ...and its own mRNA is detected in at least this fraction of cells. Default 0.1.
+# top_n_tfs: 50            # [integer/null] out_degree only. Keep only the top N TFs by out_degree. null = keep every identified TF. Default null.
