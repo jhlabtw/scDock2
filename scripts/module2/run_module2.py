@@ -15,6 +15,10 @@ deliberately never imported into this process:
      - `regulon_activity` (default): score each TF's regulon in RegVelo's
        refined GRN (step 3's trained model) per cell with decoupler's ULM ->
        `key_TF_table_activity_global.csv` + `TF_list_global.txt`. Needs a GPU.
+     - `perturbation`: knock out each TF in step 3's model and score the shift
+       in CellRank fate probabilities toward the terminal states CellRank picks
+       -> `key_TF_table_perturbation.csv` + `TF_list_perturbation.txt`. Needs a
+       GPU; one to three minutes per TF.
      - `out_degree`: rank the prior GRN's TFs by out_degree / degree /
        average expression -> `key_TF_table.csv`.
      This is module2's own candidate list; module3's actual gene list instead
@@ -30,7 +34,8 @@ adds the CLI on top.
 The four scripts above keep their own plain-flag CLIs untouched — `--config`
 here only replaces *this* script's own flags (`tf_list_path`/`feathers_path`/
 `motif_path`/`species`/`processing`/`include_ambiguous`/`class_key`/
-`key_tf_method`/`min_frac_active`/`min_frac_expressed`/`top_n_tfs`), same as
+`key_tf_method`/`min_frac_active`/`min_frac_expressed`/`n_states`/`min_effect`/
+`top_n_tfs`), same as
 run_module0.py/run_module1.py/run_module3.py, so run_pipeline.py can pass
 one `--module2_config` instead of forwarding each flag individually.
 
@@ -68,7 +73,7 @@ GRN_INFERENCE_SCRIPT = os.path.join(SCRIPT_DIR, "GRNinference.py")
 PROCESS_DATA_SCRIPT = os.path.join(SCRIPT_DIR, "processDataAddGRN.py")
 REGVELO_ANALYSIS_SCRIPT = os.path.join(SCRIPT_DIR, "RegVelo_analysis.py")
 KEY_TF_SCRIPT = os.path.join(SCRIPT_DIR, "KeyTFidentification.py")
-KEY_TF_METHODS = ("regulon_activity", "out_degree")
+KEY_TF_METHODS = ("regulon_activity", "perturbation", "out_degree")
 
 
 def parse_args():
@@ -134,7 +139,8 @@ def identify_candidate_targets(key_tf_table_path):
     """Load KeyTFidentification.py's output table as module3's candidate list.
 
     One dict per TF, same columns as the table (`key_TF_table_activity_global.csv`
-    for regulon_activity, `key_TF_table.csv` for out_degree). Not used by this
+    for regulon_activity, `key_TF_table_perturbation.csv` for perturbation,
+    `key_TF_table.csv` for out_degree). Not used by this
     module's own CLI, but handy for notebooks/tests that want the candidate list
     without shelling out.
     """
@@ -157,6 +163,8 @@ def run_full_pipeline(
     key_tf_method="regulon_activity",
     min_frac_active=None,
     min_frac_expressed=None,
+    n_states=None,
+    min_effect=None,
     top_n_tfs=None,
     python=sys.executable,
 ):
@@ -173,8 +181,9 @@ def run_full_pipeline(
     of reusing module1's.
 
     key_tf_method: "regulon_activity" (default; min_frac_active /
-    min_frac_expressed apply, None = KeyTFidentification.py's own defaults) or
-    "out_degree" (top_n_tfs applies).
+    min_frac_expressed apply), "perturbation" (n_states / min_effect apply, and
+    CellRank names the terminal states after class_key) or "out_degree"
+    (top_n_tfs applies). None = KeyTFidentification.py's own defaults.
 
     Returns
     -------
@@ -239,7 +248,7 @@ def run_full_pipeline(
     )
     output_adata = os.path.join(regvelo_dir, "adata_regvelo_output.h5ad")
     # RegVelo_analysis.py's own MODEL_NAME
-    regvelo_model = os.path.join(regvelo_dir, "regvelo_model_human")
+    regvelo_model = os.path.join(regvelo_dir, "regvelo_model")
 
     # Step 4: key TF identification
     key_tf_cmd = [python, KEY_TF_SCRIPT, "--method", key_tf_method, "--output_dir", key_tf_dir]
@@ -252,6 +261,15 @@ def run_full_pipeline(
             key_tf_cmd += ["--min_frac_expressed", str(min_frac_expressed)]
         key_tf_table = os.path.join(key_tf_dir, "key_TF_table_activity_global.csv")
         key_tf_list = os.path.join(key_tf_dir, "TF_list_global.txt")
+    elif key_tf_method == "perturbation":
+        # knock-outs on step 3's own adata/model; terminal states named after class_key
+        key_tf_cmd += ["--input", output_adata, "--model", regvelo_model, "--label", class_key]
+        if n_states is not None:
+            key_tf_cmd += ["--n_states", str(n_states)]
+        if min_effect is not None:
+            key_tf_cmd += ["--min_effect", str(min_effect)]
+        key_tf_table = os.path.join(key_tf_dir, "key_TF_table_perturbation.csv")
+        key_tf_list = os.path.join(key_tf_dir, "TF_list_perturbation.txt")
     else:
         # the prior GRN from step 1; raw `adata` because average expression is
         # computed from raw counts
@@ -315,6 +333,8 @@ def main():
             key_tf_method=key_tf_method,
             min_frac_active=config.get("min_frac_active"),
             min_frac_expressed=config.get("min_frac_expressed"),
+            n_states=config.get("n_states"),
+            min_effect=config.get("min_effect"),
             top_n_tfs=config.get("top_n_tfs"),
             python=args.python,
         )

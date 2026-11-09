@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Identify key transcription factors (TFs) -- module2's last step.
 
-Two methods, picked with --method:
+Three methods, picked with --method:
 
   regulon_activity (default)
       Uses the GRN RegVelo learned (RegVelo_analysis.py's trained model), not
@@ -17,6 +17,19 @@ Two methods, picked with --method:
       targets), with total degree and average expression alongside. Says nothing
       about whether a TF's targets actually move together in any cell -- the
       prior only encodes "this TF's motif is enriched near this gene".
+
+  perturbation
+      In silico knock-out on RegVelo's trained model, after RegVelo's
+      TFScanning_func: CellRank picks the terminal states from the unperturbed
+      velocity (GPCCA macrostates, then predict_terminal_states), then for each
+      TF its outgoing GRN weights are zeroed, velocity and CellRank fate
+      probabilities are recomputed, and they are compared with the baseline
+      (ROC AUC per terminal state; 0.5 = no effect, > 0.5 = the knock-out lowers
+      the probability of reaching that state). TFs are ranked by their strongest
+      effect, max(AUC - 0.5). Answers "which TF drives cells toward which fate",
+      not "where is the TF active". Needs a GPU; takes one to three minutes
+      per TF, plus a one-time baseline that is much faster with petsc4py and
+      slepc4py installed (see the module2 tutorial).
 
 regulon_activity always writes the global table (Group A). Two optional
 analyses run on the same per-cell activity:
@@ -45,7 +58,7 @@ regulon_activity needs a CUDA GPU: regvelo.tl.inferred_grn hard-codes cuda:0.
 Example (default, regulon_activity, global only):
     python KeyTFidentification.py \\
         --input 03_regvelo_analysis/adata_regvelo_output.h5ad \\
-        --model 03_regvelo_analysis/regvelo_model_human \\
+        --model 03_regvelo_analysis/regvelo_model \\
         --output_dir 04_key_tf_identification
 
 Example (+ cell-type-specific TFs, every cell type against the rest):
@@ -57,6 +70,13 @@ Example (+ two conditions, per-patient label, compared within each cell type):
         --compare_key risk --compare_groups high low \\
         --sample_key sample --split_by cell_type
 
+Example (in silico knock-out, terminal states picked by CellRank):
+    python KeyTFidentification.py --method perturbation \\
+        --input 03_regvelo_analysis/adata_regvelo_output.h5ad \\
+        --model 03_regvelo_analysis/regvelo_model \\
+        --output_dir 04_key_tf_identification \\
+        --label cell_type --n_states 10
+
 Example (original out_degree method):
     python KeyTFidentification.py --method out_degree \\
         --GRN 01_grn_inference/regulon_mat_processed_all_regulons.parquet \\
@@ -65,8 +85,17 @@ Example (original out_degree method):
 """
 
 import argparse
+import hashlib
 import os
+import pickle
 import re
+import subprocess
+import sys
+import time
+
+# Before anything imports petsc4py (CellRank does, for perturbation): PETSc's own
+# signal handler otherwise turns a harmless SIGPIPE into a crash report.
+os.environ.setdefault("PETSC_OPTIONS", "-no_signal_handler")
 
 import anndata as ad
 import numpy as np
@@ -78,21 +107,25 @@ from scipy import stats
 def parse_args():
     parser = argparse.ArgumentParser(description="Identify key transcription factors (TFs).")
     parser.add_argument(
-        "--method", choices=["regulon_activity", "out_degree"], default="regulon_activity",
+        "--method", choices=["regulon_activity", "perturbation", "out_degree"], default="regulon_activity",
         help="regulon_activity (default): per-cell activity of RegVelo's refined GRN "
-        "regulons. out_degree: rank the prior GRN's TFs by number of targets.",
+        "regulons. perturbation: in silico knock-out of each TF on RegVelo's model, "
+        "scored by the shift in CellRank fate probabilities. out_degree: rank the "
+        "prior GRN's TFs by number of targets.",
     )
     parser.add_argument("--output_dir", required=True, help="Directory to write output files to.")
 
-    ra = parser.add_argument_group("regulon_activity")
+    ra = parser.add_argument_group("regulon_activity and perturbation")
     ra.add_argument("--input", help="RegVelo_analysis.py's output .h5ad (adata_regvelo_output.h5ad).")
-    ra.add_argument("--model", help="RegVelo_analysis.py's saved model directory (regvelo_model_human).")
+    ra.add_argument("--model", help="RegVelo_analysis.py's saved model directory (regvelo_model).")
     ra.add_argument(
         "--label", default="leiden",
-        help="adata.obs column --groups (Group B) subsets on. Must name an existing "
-        "column even without --groups: regvelo 0.4.2's inferred_grn indexes "
-        "adata.obs[label] even for the global GRN, though it has no effect on the "
-        "result then. Default: 'leiden' (module1's clustering).",
+        help="adata.obs column. regulon_activity: the column --groups (Group B) subsets "
+        "on; it must name an existing column even without --groups (regvelo 0.4.2's "
+        "inferred_grn indexes adata.obs[label] even for the global GRN, though it has "
+        "no effect on the result then). perturbation: names CellRank's macrostates and "
+        "terminal states after their most common value, e.g. 'cell_type'. "
+        "Default: 'leiden' (module1's clustering).",
     )
     ra.add_argument(
         "--groups", nargs="+", default=None,
@@ -119,7 +152,8 @@ def parse_args():
     )
     ra.add_argument(
         "--sig_alpha", type=float, default=0.05,
-        help="Adjusted p-value cutoff for calling a TF significant in a cell (and in Group B/Compare). Default: 0.05.",
+        help="Adjusted p-value cutoff for calling a TF significant in a cell (and in Group "
+        "B/Compare); for perturbation, the FDR cutoff of TF_list_perturbation.txt. Default: 0.05.",
     )
     ra.add_argument(
         "--min_frac_active", type=float, default=0.1,
@@ -142,6 +176,38 @@ def parse_args():
         help="Minimum number of targets per TF for decoupler's ULM. Default: 5.",
     )
 
+    pt = parser.add_argument_group("perturbation")
+    pt.add_argument(
+        "--n_states", type=int, default=10,
+        help="Number of macrostates CellRank's GPCCA computes; predict_terminal_states then "
+        "keeps the stable ones as terminal states. Too many splits off tiny clusters that "
+        "CellRank then calls terminal. Default: 10.",
+    )
+    pt.add_argument(
+        "--cutoff", type=float, default=1e-3,
+        help="A TF's outgoing GRN weights with |w| above this are zeroed in its knock-out. Default: 1e-3.",
+    )
+    pt.add_argument(
+        "--min_effect", type=float, default=0.03,
+        help="A TF enters TF_list_perturbation.txt when max(AUC - 0.5) is at least this "
+        "(and its FDR < --sig_alpha). With ~10,000 cells almost every TF is significant, "
+        "so the effect size is the real filter. Default: 0.03.",
+    )
+    pt.add_argument(
+        "--batch_size", type=int, default=5,
+        help="TFs knocked out per subprocess. Each batch runs in a fresh process so its "
+        "memory is freed when it exits, and a stopped run resumes from the last finished "
+        "batch. Lower it if a batch is killed for running out of memory. Default: 5.",
+    )
+    pt.add_argument(
+        "--seed", type=int, default=0,
+        help="Seed for RegVelo's posterior sampling. The baseline and every knock-out use "
+        "the same seed, so they differ only by the GRN. Default: 0.",
+    )
+    # Internal: re-invokes this script as a single-batch worker.
+    pt.add_argument("--_worker_batch", default=None, help=argparse.SUPPRESS)
+    pt.add_argument("--_ko_list", default=None, help=argparse.SUPPRESS)
+
     od = parser.add_argument_group("out_degree")
     od.add_argument("--GRN", help="Prior GRN parquet (GRNinference.py's regulon_mat_processed_all_regulons.parquet).")
     od.add_argument("--adata", help="Raw-count .h5ad (module1's -o output), for average expression.")
@@ -149,7 +215,7 @@ def parse_args():
                     help="Only keep the top N TFs by out_degree (default: keep all).")
 
     args = parser.parse_args()
-    if args.method == "regulon_activity":
+    if args.method in ("regulon_activity", "perturbation"):
         missing = [f"--{k}" for k in ("input", "model") if getattr(args, k) is None]
     else:
         missing = [f"--{k}" for k in ("GRN", "adata") if getattr(args, k) is None]
@@ -564,11 +630,260 @@ def run_regulon_activity(args):
         write_tf_list(key_c["TF"], os.path.join(args.output_dir, f"TF_list_compare_{safe}.txt"))
 
 
+# ── perturbation ──────────────────────────────────────────────────────────────
+
+MACROSTATE_ATTEMPTS = 3
+
+
+def regvelo_velocity(vae, adata, seed):
+    """Velocity of every cell from the GRN currently in `vae`.
+
+    add_regvelo_outputs_to_adata draws posterior samples. Seeding right before it
+    gives the baseline and every knock-out the same draws, so their difference
+    comes from the GRN alone, not from sampling noise.
+    """
+    import torch
+
+    torch.manual_seed(seed)
+    return vae.add_regvelo_outputs_to_adata(adata=adata)
+
+
+def velocity_estimator(adata_velo):
+    import cellrank as cr
+
+    vk = cr.kernels.VelocityKernel(adata_velo).compute_transition_matrix(show_progress_bar=False)
+    return cr.estimators.GPCCA(vk)
+
+
+def petsc_available():
+    try:
+        import petsc4py  # noqa: F401
+        import slepc4py  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def fate_probabilities(g):
+    """Cells x terminal states, solved directly: iterative GMRES (CellRank's
+    default) can leave small negative probabilities and abort. use_petsc must
+    match what is installed, because with use_petsc=True and no petsc4py CellRank
+    silently swaps solver="direct" back to GMRES."""
+    g.compute_fate_probabilities(solver="direct", use_petsc=petsc_available(), show_progress_bar=False)
+    fp = g.fate_probabilities
+    return pd.DataFrame(np.asarray(fp), index=g.adata.obs_names, columns=list(fp.names))
+
+
+def perturbation_baseline(args, adata, vae):
+    """CellRank's terminal states and fate probabilities on the unperturbed model.
+
+    Computed once and shared by every knock-out batch, so all TFs are scored
+    against the same terminal cells. GPCCA's terminal states come out of a
+    random-start eigensolver, so recomputing them per batch could differ.
+    """
+    start = time.perf_counter()
+    adata_velo = regvelo_velocity(vae, adata, args.seed)
+    print(f"  velocity: {time.perf_counter() - start:.0f}s", flush=True)
+    g = velocity_estimator(adata_velo)
+    print(f"  transition matrix: {time.perf_counter() - start:.0f}s", flush=True)
+    for attempt in range(1, MACROSTATE_ATTEMPTS + 1):
+        try:
+            # SLEPc's Krylov-Schur starts from a random vector and occasionally
+            # does not converge; a fresh attempt usually does.
+            g.compute_macrostates(n_states=args.n_states, cluster_key=args.label)
+            g.predict_terminal_states()
+            break
+        except Exception as e:
+            if attempt == MACROSTATE_ATTEMPTS:
+                raise
+            print(f"  macrostates failed ({e}); retrying ({attempt + 1}/{MACROSTATE_ATTEMPTS})")
+    print(f"  terminal states: {time.perf_counter() - start:.0f}s", flush=True)
+    terminal = g.terminal_states
+    terminal_cells = {str(s): terminal.index[terminal == s].tolist() for s in terminal.cat.categories}
+    fate_probs = fate_probabilities(g)
+    print(f"  fate probabilities: {time.perf_counter() - start:.0f}s", flush=True)
+    return terminal_cells, fate_probs
+
+
+def run_perturbation_worker(args):
+    """Knock out one batch of TFs (--_ko_list) and pickle each TF's per-state AUC
+    and p-value to --_worker_batch. Runs in its own process: regvelo/CellRank
+    objects pile up faster than Python frees them, and the OS reclaims all of it
+    when the process exits.
+
+    Adapted from regvelo.tl.TFScanning_func (regvelo 0.4.2, BSD-3-Clause,
+    Copyright (c) 2025 Theis Lab), which 0.4.2 ships broken (it reads
+    g2.macrostates, always None there). Same knock-out, velocity, terminal
+    states and abundance_test; differs in that the baseline is computed once
+    and shared, the knock-out reuses the baseline's random seed, and raw
+    p-values are returned for a single BH over all TFs."""
+    from regvelo import REGVELOVI
+    from regvelo.metrics import abundance_test
+
+    with open(os.path.join(os.path.dirname(args._worker_batch), "baseline.pkl"), "rb") as f:
+        baseline = pickle.load(f)
+    base_fp = baseline["fate_probs"]
+
+    adata = sc.read_h5ad(args.input)
+    vae = REGVELOVI.load(args.model, adata)
+    grn = vae.module.v_encoder.fc1.weight.data  # rows = target, columns = regulator
+    raw_grn = grn.clone()
+
+    results = {}
+    for tf in args._ko_list.split(","):
+        grn.copy_(raw_grn)
+        w = grn[:, adata.var_names.get_loc(tf)]
+        w[w.abs() > args.cutoff] = 0  # a view: zeroes the TF's outgoing links in the model
+
+        g = velocity_estimator(regvelo_velocity(vae, adata, args.seed))
+        g.set_terminal_states(baseline["terminal_cells"])
+        ko_fp = fate_probabilities(g).reindex(columns=base_fp.columns).fillna(0)
+
+        # A state no cell can reach after the knock-out has no defined effect
+        # (abundance_test returns NaN for an all-zero column).
+        reached = (ko_fp.sum(axis=0) > 0).to_numpy()
+        test = abundance_test(base_fp * reached, ko_fp.set_axis(ko_fp.index + "_ko"), "likelihood")
+        # Raw p-values; run_perturbation applies one BH over every TF x state test.
+        results[tf] = test[["coefficient", "p-value"]]
+        print(f"  {tf} done")
+
+    with open(args._worker_batch, "wb") as f:
+        pickle.dump(results, f)
+
+
+def write_terminal_states(terminal_cells, obs, label, path):
+    """One row per terminal cell, and a printed summary of what each state is made of,
+    so CellRank's choice can be checked before the ranking is trusted."""
+    rows = [(state, cell) for state, cells in terminal_cells.items() for cell in cells]
+    table = pd.DataFrame(rows, columns=["terminal_state", "cell"])
+    table[label] = obs.loc[table["cell"], label].astype(str).to_numpy()
+    table.to_csv(path, index=False)
+    print(f"  {len(terminal_cells)} terminal states picked by CellRank -> {path}")
+    for state, g in table.groupby("terminal_state", sort=False):
+        comp = ", ".join(f"{k} ({v})" for k, v in g[label].value_counts().items())
+        print(f"    {state}: {len(g)} cells -- {comp}")
+
+
+def rank_perturbation(auc, pval, fdr, alpha):
+    """Each TF scored by its strongest fate-promoting effect: max over terminal
+    states of AUC - 0.5. Averaging over states would dilute a TF that drives a
+    single fate; with two complementary states the mean is 0.5 by construction."""
+    effect = auc - 0.5
+    rows = []
+    for tf in auc.index:
+        if effect.loc[tf].isna().all():
+            rows.append((tf, np.nan, np.nan, np.nan, np.nan, np.nan, 0))
+            continue
+        state = effect.loc[tf].idxmax()
+        rows.append((tf, state, effect.at[tf, state], auc.at[tf, state], pval.at[tf, state],
+                     fdr.at[tf, state], int((fdr.loc[tf] < alpha).sum())))
+    table = pd.DataFrame(rows, columns=["TF", "best_terminal_state", "max_effect", "auc",
+                                        "pvalue", "fdr", "n_significant_states"])
+    return table.sort_values(["max_effect", "pvalue"], ascending=[False, True]).reset_index(drop=True)
+
+
+def run_perturbation(args):
+    from regvelo import REGVELOVI
+
+    print(f"Loading {args.input} ...")
+    adata = sc.read_h5ad(args.input)
+    if args.label not in adata.obs.columns:
+        raise RuntimeError(f"--label {args.label!r} not found in adata.obs columns: {adata.obs.columns.tolist()}")
+    tf_genes = adata.var_names[adata.var["TF"].astype(bool)].tolist()
+    print(f"{len(tf_genes)} TFs flagged in adata.var['TF'].")
+
+    # Everything that changes the results names the cache, so a rerun with other
+    # settings starts fresh while an identical rerun resumes.
+    key = "|".join([os.path.abspath(args.input), os.path.abspath(args.model), args.label,
+                    str(args.n_states), str(args.cutoff), str(args.seed), str(args.batch_size),
+                    ",".join(tf_genes)])
+    cache_dir = os.path.join(args.output_dir, f"_perturbation_cache_{hashlib.sha1(key.encode()).hexdigest()[:10]}")
+    os.makedirs(cache_dir, exist_ok=True)
+
+    baseline_path = os.path.join(cache_dir, "baseline.pkl")
+    if os.path.exists(baseline_path):
+        print(f"Baseline: reusing {baseline_path}")
+        with open(baseline_path, "rb") as f:
+            baseline = pickle.load(f)
+    else:
+        print("Baseline: RegVelo velocity -> CellRank macrostates -> terminal states -> fate probabilities ...")
+        if not petsc_available():
+            print("  petsc4py/slepc4py not installed: CellRank computes the macrostates on a dense "
+                  "cells x cells matrix. This works, but takes minutes to an hour (once per run) "
+                  "instead of seconds, and needs about 8 bytes x cells^2 of memory.")
+        import torch
+
+        vae = REGVELOVI.load(args.model, adata)
+        terminal_cells, fate_probs = perturbation_baseline(args, adata, vae)
+        del vae
+        torch.cuda.empty_cache()
+        baseline = {"terminal_cells": terminal_cells, "fate_probs": fate_probs}
+        with open(baseline_path, "wb") as f:
+            pickle.dump(baseline, f)
+    write_terminal_states(baseline["terminal_cells"], adata.obs, args.label,
+                          os.path.join(args.output_dir, "terminal_states.csv"))
+    if len(baseline["terminal_cells"]) < 2:
+        print("  WARNING: fewer than two terminal states; every cell then reaches the same "
+              "fate and no knock-out can change it. Try a larger --n_states.")
+
+    # pyGPCCA sets PYTHONWARNINGS on import; a worker that inherits it skips
+    # `import warnings` and crashes on pyGPCCA's own warning.
+    worker_env = {k: v for k, v in os.environ.items() if k != "PYTHONWARNINGS"}
+    batches = [tf_genes[i:i + args.batch_size] for i in range(0, len(tf_genes), args.batch_size)]
+    results = {}
+    for b, batch in enumerate(batches, 1):
+        batch_out = os.path.join(cache_dir, f"batch_{b:04d}.pkl")
+        if os.path.exists(batch_out):
+            print(f"[batch {b}/{len(batches)}] already done, skipping ({', '.join(batch)})")
+        else:
+            print(f"[batch {b}/{len(batches)}] knocking out {', '.join(batch)}", flush=True)
+            start = time.perf_counter()
+            cmd = [
+                sys.executable, os.path.abspath(__file__), "--method", "perturbation",
+                "--input", args.input, "--model", args.model, "--output_dir", args.output_dir,
+                "--cutoff", str(args.cutoff), "--seed", str(args.seed),
+                "--_worker_batch", batch_out, "--_ko_list", ",".join(batch),
+            ]
+            rc = subprocess.run(cmd, env=worker_env).returncode
+            if rc in (-9, 137):
+                raise RuntimeError(
+                    f"batch {b} was killed (likely out of memory). Finished batches are cached in "
+                    f"{cache_dir}; rerun the same command with a smaller --batch_size to resume."
+                )
+            if rc != 0:
+                raise RuntimeError(f"batch {b} failed (exit code {rc}); finished batches are cached in "
+                                   f"{cache_dir} and reused when the same command is rerun.")
+            print(f"[batch {b}/{len(batches)}] done in {time.perf_counter() - start:.0f}s", flush=True)
+        with open(batch_out, "rb") as f:
+            results.update(pickle.load(f))
+
+    auc = pd.DataFrame({tf: r["coefficient"] for tf, r in results.items()}).T.loc[tf_genes]
+    pval = pd.DataFrame({tf: r["p-value"] for tf, r in results.items()}).T.loc[tf_genes]
+    q = np.full(pval.shape, np.nan)
+    tested = pval.notna().to_numpy()
+    q[tested] = stats.false_discovery_control(pval.to_numpy(dtype=float)[tested])
+    fdr = pd.DataFrame(q, index=pval.index, columns=pval.columns)
+    for name, df in (("auc", auc), ("pvalues", pval), ("fdr", fdr)):
+        df.rename_axis("TF").to_csv(os.path.join(args.output_dir, f"perturbation_{name}.csv"))
+
+    table = rank_perturbation(auc, pval, fdr, args.sig_alpha)
+    table_path = os.path.join(args.output_dir, "key_TF_table_perturbation.csv")
+    table.to_csv(table_path, index=False)
+    print(f"  -> {table_path}")
+    key_tfs = table[(table["max_effect"] >= args.min_effect) & (table["fdr"] < args.sig_alpha)]
+    write_tf_list(key_tfs["TF"], os.path.join(args.output_dir, "TF_list_perturbation.txt"))
+
+
 def main():
     args = parse_args()
     os.makedirs(args.output_dir, exist_ok=True)
     if args.method == "out_degree":
         run_out_degree(args)
+    elif args.method == "perturbation":
+        if args._worker_batch:
+            run_perturbation_worker(args)
+            return
+        run_perturbation(args)
     else:
         run_regulon_activity(args)
     print("Done.")

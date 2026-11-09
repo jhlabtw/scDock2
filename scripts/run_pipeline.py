@@ -33,8 +33,10 @@ run appear):
     module1_processed_hvg.h5ad      (log1p/HVG/PCA -- processDataAddGRN.py's input;
                                       see run_module1.py)
     module1_processed_gpu_extras/   (markers, LIANA tables, docking_protein_list.csv/.txt, ...)
-    module2/04_key_tf_identification/   (key TF table + TF_list_global.txt, or key_TF_table.csv
-                                         with key_tf_method: out_degree; + module2's other subfolders)
+    module2/04_key_tf_identification/   (key TF table + TF_list_global.txt; key_TF_table_perturbation.csv
+                                         + TF_list_perturbation.txt with key_tf_method: perturbation;
+                                         key_TF_table.csv with key_tf_method: out_degree;
+                                         + module2's other subfolders)
     module3/                        (module3's project folder -- see below)
       protein_list.txt              (copied here from module1_processed_gpu_extras/
                                       docking_protein_list.txt, only when module1 is

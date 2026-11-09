@@ -10,7 +10,9 @@ for each protein.
 
 What is new in scDock2 is module2: it infers a gene regulatory network,
 computes GRN-informed RNA velocity and ranks the key transcription factors,
-which you can also dock.
+which you can also dock. Key TFs are found either from how active each TF's
+regulon is in the cells, or by knocking each TF out in silico and measuring
+how the cells' fates change.
 
 **Full documentation (installation, tutorials, configuration): [scdock2.readthedocs.io](https://scdock2.readthedocs.io/en/latest/)**
 

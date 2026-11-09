@@ -95,6 +95,24 @@ step automatically.
      least 10% of cells and whose own mRNA is detected in at least 10% of
      cells (`min_frac_active` and `min_frac_expressed` in the config).
 
+   With `key_tf_method: perturbation`, it instead knocks each TF out in
+   RegVelo's model, as RegVelo's own TF scanning does:
+   - CellRank computes the cells' transition probabilities from the
+     velocity, groups the cells into `n_states` macrostates, and keeps the
+     stable ones as **terminal states**: the fates the cells end up in. You
+     don't choose them; check what it picked in `terminal_states.csv`.
+   - For each TF, its outgoing links in the learned GRN are set to zero,
+     the velocity and each cell's probability of reaching every terminal
+     state are recomputed, and compared with the unperturbed model as a ROC
+     AUC. 0.5 means no change; above 0.5 means the knock-out lowers the
+     chance of reaching that state, so the TF drives cells toward it.
+   - TFs are ranked by their largest effect over the terminal states,
+     AUC − 0.5. Key TFs are those with an effect of at least 0.03
+     (`min_effect` in the config).
+
+   This takes one to three minutes per TF: 48 TFs took about 50 minutes on
+   an H100 and two hours on an RTX 4080.
+
    With `key_tf_method: out_degree`, it instead ranks the TFs in the prior GRN
    by how many genes each one regulates (its out-degree), and reports each
    TF's total degree and average expression, as earlier versions of module2
@@ -114,7 +132,7 @@ outputs/run/module2/
 │   └── adata_processed_velo.h5ad                   # the data with the GRN attached
 ├── 03_regvelo_analysis/
 │   ├── adata_regvelo_output.h5ad                   # the data with velocity
-│   ├── regvelo_model_human/                        # the trained model
+│   ├── regvelo_model/                              # the trained model
 │   └── figures/                                    # UMAP and velocity figures (.png)
 ├── 04_key_tf_identification/
 │   ├── key_TF_table_activity_global.csv            # every TF's activity, one row per TF
@@ -123,6 +141,19 @@ outputs/run/module2/
 │   ├── regulon_activity_ulm_scores.parquet         # activity of every TF in every cell
 │   └── regulon_activity_ulm_padj.parquet           # its adjusted p-values
 └── pipeline_timing.txt
+```
+
+With `key_tf_method: perturbation`, `04_key_tf_identification/` holds instead:
+
+```text
+04_key_tf_identification/
+├── key_TF_table_perturbation.csv   # every TF's knock-out effect, one row per TF
+├── TF_list_perturbation.txt        # the key TFs, one per line
+├── terminal_states.csv             # the cells CellRank picked as each terminal state
+├── perturbation_auc.csv            # AUC of every TF in every terminal state
+├── perturbation_pvalues.csv        # their p-values
+├── perturbation_fdr.csv            # their FDR
+└── _perturbation_cache_<id>/       # finished batches, so a stopped run resumes
 ```
 
 With `key_tf_method: out_degree`, `04_key_tf_identification/` holds
@@ -150,6 +181,32 @@ Activity is read from a TF's targets, not from the TF's own mRNA, so the two
 can disagree. A repressor that is doing its job (its targets are low) gets a
 positive score.
 
+### Reading the perturbation table
+
+`key_TF_table_perturbation.csv` has one row per TF, sorted by `max_effect`:
+
+| Column | Meaning |
+| --- | --- |
+| `best_terminal_state` | the terminal state whose probability the knock-out lowers the most |
+| `max_effect` | AUC − 0.5 in that state |
+| `auc` | the AUC itself |
+| `pvalue`, `fdr` | one-sided rank-sum test in that state, and its Benjamini-Hochberg FDR over every TF and state |
+| `n_significant_states` | in how many terminal states the FDR is below 0.05 |
+
+With thousands of cells almost every TF is significant, so rank by
+`max_effect`, not by `fdr`. The `min_effect` default of 0.03 comes from two
+runs of the same data made before the knock-outs shared a random seed with
+the baseline: below about 0.03, the TFs changed order between the runs. With
+the shared seed a rerun gives the same numbers, but treat effects that small
+with caution.
+
+Before reading the ranking, check `terminal_states.csv` (the log also prints
+what each terminal state is made of). CellRank keeps any macrostate that cells
+rarely leave, so a small, isolated cluster such as microglia or endothelial
+cells, or even a progenitor population, can become a terminal state, and the
+top TFs then act on it. If that happens, try a smaller `n_states`, or remove
+the cells that are not part of the trajectory before module2.
+
 ### Cell-type-specific TFs and two-condition comparisons
 
 `KeyTFidentification.py` can also find the TFs specific to each cell type, or
@@ -162,14 +219,14 @@ M2=outputs/run/module2
 # the key TFs of each cell type
 python scripts/module2/KeyTFidentification.py \
     --input $M2/03_regvelo_analysis/adata_regvelo_output.h5ad \
-    --model $M2/03_regvelo_analysis/regvelo_model_human \
+    --model $M2/03_regvelo_analysis/regvelo_model \
     --output_dir $M2/04_key_tf_identification \
     --label cell_type --groups all
 
 # TFs that differ between two conditions, e.g. high vs low risk
 python scripts/module2/KeyTFidentification.py \
     --input $M2/03_regvelo_analysis/adata_regvelo_output.h5ad \
-    --model $M2/03_regvelo_analysis/regvelo_model_human \
+    --model $M2/03_regvelo_analysis/regvelo_model \
     --output_dir $M2/04_key_tf_identification \
     --compare_key risk --compare_groups high low \
     --sample_key sample --split_by cell_type
@@ -200,6 +257,20 @@ For where these sit in a full pipeline run, see the
   the trained model), so it only scores the genes RegVelo was trained on. With
   `key_tf_method: out_degree`, step 4 instead recomputes directly from the
   original `module1_processed.h5ad` and the prior GRN.
+- The two methods answer different questions. `regulon_activity` asks where
+  a TF's program is running; `perturbation` asks which fate a TF pushes cells
+  toward. A TF that drives every terminal state equally scores low in
+  `perturbation`, because its effect is measured relative to the other
+  states.
+- `perturbation` computes CellRank's macrostates once per run. CellRank does
+  this fastest with petsc4py and slepc4py, but they are not in the `scdock2`
+  env: their conda builds conflict with module3's Uni-Dock. Without them
+  CellRank uses a dense cells × cells matrix instead, which took about 15
+  minutes for 12,782 cells on a busy 24-thread server and needs a few GB of
+  memory (8 bytes × cells², plus copies).
+- `perturbation` is only as good as RegVelo's velocity. If the velocity
+  stream does not run from progenitors toward mature cells, the knock-out
+  effects don't either; check `velocity_embedding_stream_class.png` first.
 - The learned GRN is the same for every cell (RegVelo computes it at the
   average state of all cells), so a cell type whose regulation differs from
   the average can get misleading scores.

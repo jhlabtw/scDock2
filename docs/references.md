@@ -143,6 +143,9 @@ RegDiffusion below, and mention flashSCENIC and its
   (2022).
   [doi:10.1038/s41587-021-01206-w](https://doi.org/10.1038/s41587-021-01206-w).
 
+**RegVelo** and **CellRank** also run the in silico knock-out
+(`key_tf_method: perturbation`), following RegVelo's TF scanning.
+
 **decoupler** scores each TF's regulon in every cell (the default key TF
 method, `key_tf_method: regulon_activity`):
 
