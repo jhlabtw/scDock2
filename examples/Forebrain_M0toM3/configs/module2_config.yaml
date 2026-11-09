@@ -9,5 +9,4 @@ motif_path: ./data/scenic/human/motifs-v10nr_clust-nr.hgnc-m0.001-o0.0.tbl
 species: human
 processing: true # run full QC/normalize/cluster in processDataAddGRN.py
 class_key: cell_type # adata.obs column RegVelo_analysis.py colors its class-level plot by
-key_tf_method: out_degree # the method the tutorial's reference run used; the default is regulon_activity
 # top_n_tfs omitted -- keep all identified TFs

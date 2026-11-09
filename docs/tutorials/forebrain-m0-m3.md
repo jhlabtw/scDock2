@@ -496,11 +496,6 @@ differentiation.
 
 #### Key TFs (`04_key_tf_identification/`)
 
-This example's config sets `key_tf_method: out_degree`, the method the
-reference run used. module2's default, `regulon_activity`, writes
-`key_TF_table_activity_global.csv` and `TF_list_global.txt` instead, see
-[Module 2](module2.md#what-module2-does).
-
 - `key_TF_table.csv`: the TFs in the GRN, ranked by how many genes each one
   regulates. The columns are `gene_name`, `out_degree` (the number of genes the
   TF regulates), `degrees` (its total number of connections in the GRN) and
