@@ -573,7 +573,13 @@ def run_regulon_activity(args):
 
     print("Scoring per-cell regulon activity (decoupler ULM) ...")
     expr = normalized_expression(adata)
-    dc.mt.ulm(expr, net, tmin=args.tmin, verbose=True)
+    repaired = dc.mt.ulm(expr, net, tmin=args.tmin, verbose=True)
+    if repaired is not None:
+        # Cells with no counts: decoupler drops them and returns a new AnnData
+        # instead of writing into expr. Keep adata.obs on the same cells.
+        print(f"  {expr.n_obs - repaired.n_obs} cell(s) with no counts left out of the activity scores.")
+        expr = repaired
+        adata = adata[expr.obs_names]
     scores = expr.obsm["score_ulm"]
     padj = expr.obsm["padj_ulm"]
     scores.to_parquet(os.path.join(args.output_dir, "regulon_activity_ulm_scores.parquet"))

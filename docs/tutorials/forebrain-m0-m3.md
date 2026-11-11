@@ -40,7 +40,7 @@ This example also needs a lot of disk space and memory:
 |---|---|
 | The reference archive | About 15 GB |
 | The GRN files for module2 | About 0.7 GB |
-| `kb count` output | About 50 GB for the two samples, because the intermediate files are kept |
+| `kb count` output | About 33 GB for the two samples |
 | The final `.h5ad` files | About 3 GB |
 | Memory | 64 GB for `kb count` (`kb_count.memory` in the module0 config) |
 
@@ -293,7 +293,6 @@ Everything is under `outputs/Forebrain_M0toM3/`:
 
 ```text
 outputs/Forebrain_M0toM3/
-├── tmp_kb_ref/                          (kb ref's temporary files)
 ├── logs/                                (kb count's logs)
 ├── module0_kb_count/                    (kb count's files, one folder per sample)
 ├── module0_raw.h5ad
@@ -305,7 +304,7 @@ outputs/Forebrain_M0toM3/
 └── pipeline_timing.txt
 ```
 
-`tmp_kb_ref/`, `logs/` and `module0_kb_count/` are in this folder because the
+`logs/` and `module0_kb_count/` are in this folder because the
 module0 config points there (Step 5), not because of `--output_dir`.
 
 ### module0
@@ -315,18 +314,20 @@ module0 config points there (Step 5), not because of `--output_dir`.
   names are converted to gene symbols with `t2g.txt`. It has three layers,
   `mature` (spliced), `nascent` (unspliced) and `ambiguous`, which module2 uses
   for RNA velocity. `.obs` has `barcode` and `sample`.
-- `module0_kb_count/<SRR>/`: what `kb count` writes for each sample (about 23 GB
-  and 28 GB). `counts_filtered/adata.h5ad` holds the cells that passed
+- `module0_kb_count/<SRR>/`: what `kb count` writes for each sample (about 15 GB
+  and 18 GB). `counts_filtered/adata.h5ad` holds the cells that passed
   bustools' filter, and module0 merges these two files into `module0_raw.h5ad`.
   `counts_unfiltered/` has the same files before filtering. `output.bus`,
   `matrix.ec`, `inspect.json` and `kb_info.json` are kb-python's intermediate
   files and run information.
 - `logs/kb_count_<SRR>.log`: the log of `kb count` for each sample.
-- `tmp_kb_ref/` (about 4 GB): the temporary files of `kb ref`. The index itself
-  is saved next to the reference (Step 1).
+- `tmp_kb_ref/` is not left behind: `kb ref` deletes its temporary files when
+  it finishes (`reference.keep_tmp: false`, the default), and `kb count` does the
+  same for each sample (`kb_count.keep_tmp`). The index itself is saved next to
+  the reference (Step 1).
 
-Only module0 uses `module0_kb_count/` and `tmp_kb_ref/`. When the run is done,
-you can delete them to free about 55 GB.
+Only module0 uses `module0_kb_count/`. When the run is done, you can delete it
+to free about 33 GB.
 
 ### module1
 
