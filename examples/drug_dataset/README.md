@@ -9,6 +9,7 @@ The 43-drug list for module3, used by both the
 | `cas.txt` | The CAS numbers of the 43 drugs, one per line. The same list as the original scDock tutorial ([`Tutorial/cas.txt`](https://github.com/Andrewneteye4343/scDock/blob/main/Tutorial/cas.txt)), all common approved drugs. |
 | `download_sdf.py` | Downloads the 3D structure (SDF) of each drug in `cas.txt` from PubChem. |
 | `fda_202509/` | The full list of FDA-approved drugs (1829 CAS numbers) from the original scDock, see [`fda_202509/README.md`](fda_202509/README.md). |
+| `fda_20261110/` | The same kind of list, rebuilt from the Drugs@FDA release of 2026-11-10 (1862 CAS numbers), see [`fda_20261110/README.md`](fda_20261110/README.md). |
 
 The SDF files are not in git. Download them with this command, run from the
 repository root (it only uses the Python standard library):
