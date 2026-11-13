@@ -161,13 +161,15 @@ python examples/drug_dataset/download_sdf.py \
 ```
 
 - PubChem limits how fast you can send requests, so the 1862 drugs take
-  at least half an hour.
+  at least half an hour (35 minutes when this list was downloaded).
 - If it stops partway, running it again starts from the beginning.
   `drug_info.csv` is only written once all the drugs are done.
 - Drugs with no 3D structure in PubChem print `[FAIL]` and are skipped, so only
   the drugs that have a 3D structure are kept. The last line then shows fewer
   than 1862 downloaded, and the command exits with an error code. This is
-  expected.
+  expected. This list gave **1642 of 1862**, with 220 skipped: mostly the
+  biologics, peptides and inorganic salts that PubChem has no conformer for.
+  So 1642 is the number of drugs module3 actually docks.
 
 When the download is done, set `DRUG_FOLDER` in the module3 config to
 `data/drugs/fda_20261110`. There are far more drugs than in the 43-drug list,
