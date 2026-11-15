@@ -270,14 +270,14 @@ Run times in the reference run:
 
 | Step | Time |
 |---|---|
-| module0 | About 2 h: `kb ref` about 59 min, `kb count` 29 min for SRR6470906 and 34 min for SRR6470907 |
-| module1 | 1 min 45 s for the analysis |
-| module2 | 29 min 3 s: GRN inference 10 min 59 s, attaching the GRN 24 s, RegVelo 17 min 36 s, key TFs 5 s |
-| module3 (8 proteins x 43 drugs) | 26 min 8 s |
+| module0 | 1 h 4 min: `kb count` 29 min for SRR6470906 and 35 min for SRR6470907 (the index already existed, so `kb ref` was skipped) |
+| module1 | 1 min 37 s |
+| module2 | 30 min 15 s: GRN inference 10 min 53 s, attaching the GRN 24 s, RegVelo 18 min 51 s, key TFs 7 s |
+| module3 (7 proteins x 43 drugs) | 21 min 43 s |
 
-`kb ref` only runs the first time. Later runs reuse the index, so module0
-takes about 1 h. The first time you run module1, add about 5 minutes for the
-GPU container to install its packages.
+The first time you run module0, `kb ref` builds the index first, which adds
+about 1 h. The first time you run module1, add about 5 minutes for the GPU
+container to install its packages.
 
 ## Expected results
 
@@ -348,12 +348,13 @@ The results:
 | Item | Result |
 |---|---|
 | Before and after QC | 13,154 and 12,984 cells (5,323 from SRR6470906 and 7,661 from SRR6470907); 36,601 and 27,691 genes |
-| Clustering | 50 principal components (35.7% of the variance; the scree elbow would have picked PC 7, 20.5%), Leiden resolution 1.0, 32 clusters |
-| Cell types | 17, see below |
-| LIANA | 108,844 interactions in `liana_results.csv`, 6,280 of them significant (`magnitude_rank` < 0.05) in `singleGroup_significant_LR.csv` |
-| Proteins for module3 | 8 |
+| Clustering | 50 principal components (35.7% of the variance; the scree elbow would have picked PC 7, 20.5%), Leiden resolution 1.0, 31 clusters |
+| Cell types | 16, plus Unknown, see below |
+| LIANA | 85,025 interactions in `liana_results.csv`, 4,922 of them significant (`magnitude_rank` < 0.05) in `singleGroup_significant_LR.csv` |
+| Proteins for module3 | 7 |
 
-scType found 17 cell types, and 365 cells are labelled Unknown.
+scType found 16 cell types. 3 of the 31 clusters scored too low to be given a
+cell type, so their 1,219 cells are labelled Unknown.
 
 :::{figure} ../_static/forebrain_m0_m3/umap_celltype_sctype.png
 :alt: UMAP coloured by cell type
@@ -391,27 +392,26 @@ click the plot to open its PDF, where you can zoom in.
 `Bubble_singleGroup_top20.png`
 :::
 
-`docking_protein_list.csv` has the 8 proteins for module3. module1 takes the
+`docking_protein_list.csv` has the 7 proteins for module3. module1 takes the
 top 20 interactions (`Run_LIANA_top_n`). The same protein can appear in several
 of them, so each protein is listed once. `role` is `both` when a protein is a
 ligand in one pair and a receptor in another:
 
 | protein | role | n_lr_pairs | lr_pairs |
 |---|---|---|---|
-| NRXN3 | both | 3 | NLGN1 -> NRXN3; NRXN3 -> NLGN1; NXPH1 -> NRXN3 |
 | NLGN1 | both | 2 | NLGN1 -> NRXN3; NRXN3 -> NLGN1 |
+| NRXN3 | both | 2 | NLGN1 -> NRXN3; NRXN3 -> NLGN1 |
 | PTN | ligand | 2 | PTN -> PTPRS; PTN -> PTPRZ1 |
 | DCC | receptor | 1 | DSCAM -> DCC |
 | DSCAM | ligand | 1 | DSCAM -> DCC |
-| NXPH1 | ligand | 1 | NXPH1 -> NRXN3 |
 | PTPRS | receptor | 1 | PTN -> PTPRS |
 | PTPRZ1 | receptor | 1 | PTN -> PTPRZ1 |
 
-`docking_protein_list.txt`, the input of module3, has the same 8 proteins, one
+`docking_protein_list.txt`, the input of module3, has the same 7 proteins, one
 per line:
 
 ```text
-NRXN3, NLGN1, PTN, DCC, DSCAM, NXPH1, PTPRS, PTPRZ1
+NLGN1, NRXN3, PTN, DCC, DSCAM, PTPRS, PTPRZ1
 ```
 
 ### module2
@@ -440,7 +440,11 @@ module2/
 │       ├── velocity_embedding_stream_class.png
 │       └── velocity_embedding_stream_cluster.png
 ├── 04_key_tf_identification/
-│   └── key_TF_table.csv
+│   ├── key_TF_table_activity_global.csv
+│   ├── TF_list_global.txt
+│   ├── regvelo_refined_grn.parquet
+│   ├── regulon_activity_ulm_scores.parquet
+│   └── regulon_activity_ulm_padj.parquet
 └── pipeline_timing.txt
 ```
 
@@ -448,20 +452,20 @@ module2/
 
 - `regulon_mat_all_regulons.csv`: flashSCENIC's raw output. Each row is a
   regulon, a TF with the genes it regulates, named like `E2F2(+)`. Each column
-  is a gene. The reference run found 303 regulons over 24,063 genes. A regulon
-  has between 3 and 2,941 target genes (35 in the middle).
+  is a gene. The reference run found 301 regulons over 24,063 genes. A regulon
+  has between 2 and 2,897 target genes (35 in the middle).
 - `regulon_mat_processed_all_regulons.parquet`: the same network as a square
   TF/gene matrix, which is the GRN that the next steps use.
 - `GRN_TF_list.txt`: the TFs in the GRN, one per line.
 
 #### Attaching the GRN (`02_process_add_grn/`)
 
-- `adata_processed_velo.h5ad`: 12,984 cells x 543 genes, with the `spliced` and
+- `adata_processed_velo.h5ad`: 12,984 cells x 560 genes, with the `spliced` and
   `unspliced` layers that RNA velocity needs, plus `Ms` and `Mu` (their smoothed
   versions). It keeps module1's clusters, cell types and UMAP. The GRN is in
   `.uns["skeleton"]`, with the TFs and their targets in `.uns["regulators"]` and
   `.uns["targets"]`.
-- `umap_leiden.png`: the UMAP coloured by the 32 module1 clusters.
+- `umap_leiden.png`: the UMAP coloured by the 31 module1 clusters.
 
 #### RegVelo (`03_regvelo_analysis/`)
 
@@ -474,7 +478,7 @@ module2/
   time (`umap_latent_time.png`), the velocity streams on the UMAP coloured by
   cell type (`velocity_embedding_stream_class.png`) and by cluster
   (`velocity_embedding_stream_cluster.png`), and `scatter_latent_time.png`,
-  which shows the latent time on its original scale (0.42 to 4.78 in the
+  which shows the latent time on its original scale (0.43 to 4.94 in the
   reference run). `umap_latent_time.png` scales it to 0 to 1.
 
 The arrows show the direction each cell is predicted to move in its
@@ -485,7 +489,7 @@ differentiation.
 :width: 90%
 
 `velocity_embedding_stream_cluster.png`: the velocity streams coloured by the
-32 Leiden clusters from module1.
+31 Leiden clusters from module1.
 :::
 
 :::{figure} ../_static/forebrain_m0_m3/umap_latent_time.png
@@ -497,20 +501,41 @@ differentiation.
 
 #### Key TFs (`04_key_tf_identification/`)
 
-- `key_TF_table.csv`: the TFs in the GRN, ranked by how many genes each one
-  regulates. The columns are `gene_name`, `out_degree` (the number of genes the
-  TF regulates), `degrees` (its total number of connections in the GRN) and
-  `average_expression`.
+module2 uses the default method, `regulon_activity`: it scores each TF's
+regulon in every cell, using the GRN that RegVelo learned (see
+[What module2 does](module2.md#what-module2-does)).
 
-The top 5 in the reference run:
+- `key_TF_table_activity_global.csv`: one row per TF in RegVelo's model, 49 in
+  the reference run. For the columns, see
+  [Reading the key TF table](module2.md#reading-the-key-tf-table).
+- `TF_list_global.txt`: the key TFs, one per line: the TFs whose program is
+  significantly running (`frac_sig_positive`) in at least 10% of cells and whose
+  own mRNA is detected (`tf_frac_detected`) in at least 10% of cells. 16 in the
+  reference run.
+- `regvelo_refined_grn.parquet`: the GRN RegVelo learned, as TF, target and
+  weight (27,391 edges).
+- `regulon_activity_ulm_scores.parquet` and `regulon_activity_ulm_padj.parquet`:
+  the activity of every TF in every cell (12,984 cells x 49 TFs) and its
+  adjusted p-values.
 
-| gene_name | out_degree | degrees |
-|---|---|---|
-| SREBF2 | 2,941 | 2,959 |
-| TFDP2 | 2,044 | 2,072 |
-| FOS | 1,934 | 1,963 |
-| JUN | 1,908 | 1,944 |
-| ZNF148 | 1,703 | 1,728 |
+The first 5 key TFs in the reference run:
+
+| TF | tf_role | frac_sig_positive | tf_frac_detected |
+|---|---|---|---|
+| PAX6 | mixed | 36.4% | 18.3% |
+| TCF7L1 | activator | 33.1% | 29.5% |
+| ELF1 | activator | 31.4% | 16.7% |
+| GATA3 | mixed | 25.9% | 16.9% |
+| PDLIM5 | mixed | 25.0% | 28.3% |
+
+The other 11 are LHX2, ZBTB20, NFIA, IRF1, PAX7, NFATC2, LHX5, MEIS1, NFIB, LHX1
+and FOXO1.
+
+The first rows of `key_TF_table_activity_global.csv` are EGR1, ETS1 and HEY1,
+but they are not key TFs. The table is sorted by `frac_significant`, which
+counts both directions, and for these three the targets go the opposite way
+in 46% to 58% of cells (`frac_sig_negative`), while `frac_sig_positive` is at
+most 1%.
 
 module3 does not dock these TFs automatically. To dock them, see
 [Docking key TFs from module2](module3.md#docking-key-tfs-from-module2).
@@ -525,7 +550,7 @@ The files are the same as in Neuroblastoma drug discovery (M1+M3), so see
 [module3 in Neuroblastoma drug discovery (M1+M3)](nb-m1-m3.md#module3) for what each file holds. In the
 reference run:
 
-- 7 of the 8 receptor structures are AlphaFold models. PTN uses an experimental
+- 6 of the 7 receptor structures are AlphaFold models. PTN uses an experimental
   structure from the PDB instead (2N6F, solved by NMR, chain A, residues 33 to
   168), so `protein/PTN/` has `2N6F.pdb`. `protein/download_summary.csv` lists
   the source of each one.
@@ -534,18 +559,18 @@ reference run:
 - The top 20% of the 43 by DiffDock confidence, which is 9 drugs, were kept and
   refined with Uni-Dock.
 
-`module3/docking_by_protein/` has 8 tables (one for each protein) with 9 drugs
+`module3/docking_by_protein/` has 7 tables (one for each protein) with 9 drugs
 each. The top of `PTPRS.csv`, which has the strongest predicted binding of the
 run:
 
 | drug | unidock_affinity_kcal_mol |
 |---|---|
-| Sitagliptin | -7.71 |
-| Loratadine | -6.84 |
-| Furosemide | -6.28 |
+| Loratadine | -7.25 |
+| Ciprofloxacin | -6.94 |
+| Naproxen | -6.86 |
 | ... | ... |
 
-In some tables Doxycycline appears under its long chemical name
+In `DCC.csv` Doxycycline appears under its long chemical name
 (`4-(Dimethylamino)-1,5,10,11,12a-pentahydroxy-...`), because the drug names
 come from PubChem.
 
