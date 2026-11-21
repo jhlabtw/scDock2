@@ -19,12 +19,18 @@ scDock2 rebuilds scDock, so please also cite it.
 ## module0
 
 [Module 0](tutorials/module0.md) quantifies raw fastq files with
-**kb-python**, which uses **kallisto** and **bustools**.
+**kb-python**, which uses **kallisto** and **bustools**. It runs kb-python's
+**nac** workflow, which quantifies nascent, mature and ambiguous counts
+separately.
 
 - Sullivan DK, Min KH, Hjörleifsson KE, et al. kallisto, bustools and
   kb-python for quantifying bulk, single-cell and single-nucleus RNA-seq.
   *Nature Protocols* 20, 587–607 (2025).
   [doi:10.1038/s41596-024-01057-0](https://doi.org/10.1038/s41596-024-01057-0).
+- Sullivan DK, Hjörleifsson KE, Swarna NP, et al. Accurate quantification of
+  nascent and mature RNAs from single-cell and single-nucleus RNA-seq.
+  *Nucleic Acids Research* 53(1), gkae1137 (2025).
+  [doi:10.1093/nar/gkae1137](https://doi.org/10.1093/nar/gkae1137).
 - Melsted P, Booeshaghi AS, Liu L, et al. Modular, efficient and
   constant-memory single-cell RNA-seq preprocessing. *Nature Biotechnology*
   39, 813–818 (2021).
