@@ -3,9 +3,8 @@
 # run_module3.py: docker login to nvcr.io -> start the DiffDock NIM container (if not
 # already running) -> wait for it to be ready -> run
 # scripts/module3/m3main_script/run_m3.py --project PROJECT_FOLDER --drug-folder DRUG_FOLDER
-# See scripts/module3/m3main_script/prepare.txt for the manual equivalent.
 
-NGC_API_KEY: ""  # [string] Your personal NVIDIA NGC API key (https://org.ngc.nvidia.com/account/api-key), needed to pull/run the DiffDock NIM container. Left blank (as here), falls back to the NGC_API_KEY environment variable instead (`export NGC_API_KEY=...`), which avoids keeping the key in a plaintext file at all -- replace the empty string with your actual key to set it here instead. A literal "<Your API Key>" placeholder is also treated as unset. Default "" (env var fallback).
+NGC_API_KEY: ""  # [string] Your personal NVIDIA NGC API key (https://build.nvidia.com/settings/api-keys), needed to pull/run the DiffDock NIM container. Left blank (as here), falls back to the NGC_API_KEY environment variable instead (`export NGC_API_KEY=...`), which avoids keeping the key in a plaintext file at all -- replace the empty string with your actual key to set it here instead. A literal "<Your API Key>" placeholder is also treated as unset. Default "" (env var fallback).
 
 PROJECT_FOLDER: "/home/ubuntu/NVIDIA_scDock2/experiment/20260903_module3_test"  # [string] Project directory containing protein_list.txt (one gene symbol per line, e.g. module1's docking targets). module3 also writes all its results here (protein/, diffdock_results/, unidock_results/, docking_by_protein/, module3_timing.txt). Required unless --project is passed, or module1 also runs in the same run_pipeline.py invocation (its LIANA output then builds this folder automatically).
 

@@ -248,6 +248,8 @@ change.
 
 ## Step 6: Run
 
+Replace `<your key>` with your own NGC API key before you run these commands.
+
 ```bash
 export NGC_API_KEY=<your key>
 

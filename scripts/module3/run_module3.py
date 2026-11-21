@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """module3: launch DiffDock NIM and run the scDock2 docking pipeline.
 
-Pipeline (see m3main_script/prepare.txt for the manual equivalent, and
+Pipeline (see
 https://docs.nvidia.com/nim/bionemo/diffdock/latest/getting-started.html#launch-diffdock-nim
 for the DiffDock NIM container itself):
     receptor download -> DiffDock NIM batch docking -> top-pose extraction ->
@@ -14,7 +14,7 @@ DiffDock NIM container on the GPU. What this wrapper does, so the caller never h
 set that container up by hand:
 
   1. `docker login nvcr.io` using NGC_API_KEY (from --config, or the NGC_API_KEY
-     environment variable -- get a key at https://org.ngc.nvidia.com/account/api-key)
+     environment variable -- get a key at https://build.nvidia.com/settings/api-keys)
   2. starts the DiffDock NIM container if it isn't already running (a no-op, not a
      restart, if it's already up -- avoids paying model-load time on every run)
   3. waits for the container's /v1/health/ready to report ready
@@ -36,9 +36,9 @@ Docker mode this wrapper always publishes its own container on port 8000, so a d
 URL would make step 3 poll the wrong address until READY_TIMEOUT_S expires.
 
 PROJECT_FOLDER/DRUG_FOLDER come from --config by default; --project/--drug-folder
-override them on the command line. See m3main_script/run_m3.py --help (or
-m3main_script/prepare.txt) for what they need to contain: PROJECT_FOLDER/
-protein_list.txt (one gene symbol per line) and DRUG_FOLDER/*.sdf.
+override them on the command line. See m3main_script/run_m3.py --help for
+what they need to contain: PROJECT_FOLDER/protein_list.txt (one gene
+symbol per line) and DRUG_FOLDER/*.sdf.
 
 Example:
     python run_module3.py --config configs/module3_config.yaml
@@ -65,14 +65,10 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 RUN_M3 = SCRIPT_DIR / "m3main_script" / "run_m3.py"
 
 # DiffDock NIM container settings -- fixed to match the launch command documented in
-# m3main_script/prepare.txt / NVIDIA's own "Launch DiffDock NIM" instructions. Only
+# NVIDIA's own "Launch DiffDock NIM" instructions. Only
 # NGC_API_KEY/PROJECT_FOLDER/DRUG_FOLDER are meant to vary run-to-run (see --config).
 DOCKER_IMAGE = "nvcr.io/nim/mit/diffdock:2.3.0"
 CONTAINER_NAME = "diffdock-nim"
-# The placeholder configs/module3_config.yaml shows as an example for NGC_API_KEY --
-# treated the same as unset, so a leftover/copy-pasted placeholder doesn't silently
-# shadow the NGC_API_KEY environment variable fallback (see main()).
-NGC_API_KEY_PLACEHOLDER = "<Your API Key>"
 HOST_PORT = 8000
 GPU_DEVICE = "0"
 SHM_SIZE = "2G"
@@ -88,6 +84,15 @@ READY_POLL_S = 10
 # docker_login/start_diffdock_nim/stop_diffdock_nim entirely. Only wait_for_ready() and
 # run_m3() still run. See the module docstring for the same-node requirement this implies.
 EXTERNAL_NIM = os.environ.get("SCDOCK_MODULE3_EXTERNAL_NIM")
+
+
+def is_placeholder_key(key: Any) -> bool:
+    """True for an NGC API key left as a docs placeholder, e.g. "<your key>" or
+    "<Your API Key>". In --config it's treated the same as unset, so a leftover
+    placeholder doesn't shadow the NGC_API_KEY environment variable (see main()).
+    run_pipeline.py has the same check."""
+    key = str(key or "").strip()
+    return key.startswith("<") and key.endswith(">")
 
 
 def _run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess:
@@ -273,19 +278,26 @@ def main() -> None:
     ngc_api_key = None
     if EXTERNAL_NIM is None:
         config_ngc_api_key = config.get("NGC_API_KEY")
-        if config_ngc_api_key == NGC_API_KEY_PLACEHOLDER:
+        if is_placeholder_key(config_ngc_api_key):
             logger.warning(
                 "NGC_API_KEY in --config is still the placeholder %r -- treating it as "
                 "unset and falling back to the NGC_API_KEY environment variable instead.",
-                NGC_API_KEY_PLACEHOLDER,
+                config_ngc_api_key,
             )
             config_ngc_api_key = None
         ngc_api_key = config_ngc_api_key or os.environ.get("NGC_API_KEY")
+        if is_placeholder_key(ngc_api_key):
+            logger.error(
+                "The NGC_API_KEY environment variable is still the placeholder %r. "
+                "Replace it with your own key from https://build.nvidia.com/settings/api-keys",
+                ngc_api_key,
+            )
+            sys.exit(1)
         if not ngc_api_key:
             logger.error(
                 "No NGC API key: set NGC_API_KEY in --config, or export it as an "
                 "environment variable before running "
-                "(https://org.ngc.nvidia.com/account/api-key)."
+                "(https://build.nvidia.com/settings/api-keys)."
             )
             sys.exit(1)
 

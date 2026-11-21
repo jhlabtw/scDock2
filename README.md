@@ -43,7 +43,7 @@ Which modules to run depends on what you start from and what you want:
   [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
   module1 and module3 start their own containers for part of their work.
 - conda.
-- An [NGC API key](https://org.ngc.nvidia.com/account/api-key), which module3
+- An [NGC API key](https://build.nvidia.com/settings/api-keys), which module3
   uses to run DiffDock.
 
 The GPU driver version you need depends on the GPU, see
@@ -62,7 +62,8 @@ conda activate scdock2
 ```
 
 `configs/` has a template config for each module. Fill in the paths to your
-data, then run the whole pipeline in one command:
+data, then run the whole pipeline in one command. Replace `<your key>` with
+your own NGC API key first:
 
 ```bash
 export NGC_API_KEY=<your key>

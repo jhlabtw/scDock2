@@ -49,9 +49,10 @@ in the config files are relative to it. The conversion scripts also use the
 
 GEO provides a single `GSE147766_RAW.tar` file (about 147 MB). It holds one
 `GSM*_NB*.count.csv.gz` file per sample, a count table with genes as rows and
-cells as columns. module1's `multi10x` format expects one folder per sample,
-each with `barcodes.tsv.gz`, `features.tsv.gz` and `matrix.mtx.gz`, so the files
-have to be converted first.
+cells as columns. module1 can't read this format directly, so we convert each
+sample to the 10x format and use `Load_QC_input_type: "multi10x"`, which
+expects one folder per sample with `barcodes.tsv.gz`, `features.tsv.gz` and
+`matrix.mtx.gz`.
 
 Save the data inside the repository, as the commands below do (in
 `data/GSE147766/`). module1 runs in a GPU container that can only see files
@@ -69,7 +70,8 @@ tar -xf data/GSE147766/GSE147766_RAW.tar -C data/GSE147766/geo_raw
 ls data/GSE147766/geo_raw | wc -l     # 19
 ```
 
-Create the conversion script, then run it:
+Run the following command in your terminal to create the conversion script.
+Then, execute the script using the next command.
 
 :::{dropdown} Show the conversion script
 ```bash
@@ -117,7 +119,8 @@ genes, and the cell counts add up to 86,280.
 Next, create the sample information file. Its first column, `sample`, has to
 match the folder names in `raw10x/`. module1 uses it to add the other columns to
 every cell of that sample. `risk` is the column that LIANA uses to compare the
-groups. The values come from the characteristics of each GSM on GEO.
+groups. The values come from the characteristics of each GSM on GEO. Run the
+following command in your terminal to create the file.
 
 :::{dropdown} Show the sample information file
 ```bash
@@ -225,6 +228,8 @@ The other settings keep their defaults. See the
 change.
 
 ## Step 4: Run
+
+Replace `<your key>` with your own NGC API key before you run these commands.
 
 ```bash
 export NGC_API_KEY=<your key>

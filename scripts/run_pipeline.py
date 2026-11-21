@@ -175,7 +175,53 @@ def parse_args() -> argparse.Namespace:
             "it always supplies NGC_API_KEY and DRUG_FOLDER, and PROJECT_FOLDER too unless "
             "module1 is also selected in this same run (see configs/module3_config.yaml)."
         )
+    if 3 in modules:
+        key_error = check_ngc_api_key(args.module3_config)
+        if key_error:
+            parser.error(key_error)
     return args
+
+
+def check_ngc_api_key(module3_config: str) -> str | None:
+    """Check module3's NGC API key before any module runs, so a missing key or an
+    unreplaced `<your key>` stops the run now instead of after module0-2 have
+    finished. Resolves the key the way run_module3.py does: NGC_API_KEY from
+    --module3_config, else the NGC_API_KEY environment variable. A placeholder
+    such as "<your key>" in the config counts as unset. Returns an error
+    message, or None if the key looks usable."""
+    if os.environ.get("SCDOCK_MODULE3_EXTERNAL_NIM"):
+        return None  # run_module3.py skips docker login, so it needs no key
+    import yaml
+
+    try:
+        with open(module3_config) as f:
+            config = yaml.safe_load(f) or {}
+    except OSError as e:
+        return f"Can't read --module3_config: {e}"
+
+    config_key = config.get("NGC_API_KEY")
+    if _is_placeholder_key(config_key):
+        config_key = None  # run_module3.py treats it as unset too
+    key = str(config_key or os.environ.get("NGC_API_KEY") or "").strip()
+
+    if _is_placeholder_key(key):
+        return (
+            f"The NGC_API_KEY environment variable is still the placeholder {key!r}. "
+            "Replace it with your own key from https://build.nvidia.com/settings/api-keys"
+        )
+    if not key:
+        return (
+            "No NGC API key, which module3 needs. Run `export NGC_API_KEY=<your key>` "
+            "with your own key in place of <your key>, or set NGC_API_KEY in "
+            f"{module3_config}. Get a key at https://build.nvidia.com/settings/api-keys"
+        )
+    return None
+
+
+def _is_placeholder_key(key) -> bool:
+    """Same rule as run_module3.py's is_placeholder_key(): "<your key>" etc."""
+    key = str(key or "").strip()
+    return key.startswith("<") and key.endswith(">")
 
 
 def format_duration(seconds: float) -> str:

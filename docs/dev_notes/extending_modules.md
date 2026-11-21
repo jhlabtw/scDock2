@@ -43,8 +43,7 @@ These two are wrappers, not a set of plain functions.
   does no docking itself. It logs in to nvcr.io, starts the DiffDock NIM
   container, waits for it to be ready, and then runs
   [`scripts/module3/m3main_script/run_m3.py`](../../scripts/module3/m3main_script/run_m3.py)
-  with the same Python (`sys.executable`), so in the `scdock2` env. The steps a
-  user can run by hand are in `m3main_script/prepare.txt`.
+  with the same Python (`sys.executable`), so in the `scdock2` env.
   - To change the docking itself, change the scripts in `m3main_script/`.
   - Change `run_module3.py` only to change how the NIM container is started.
 
@@ -53,5 +52,4 @@ These two are wrappers, not a set of plain functions.
 module3 used to run in its own `scdock2-m3` conda env, defined in
 `m3main_script/env.yml`. Its dependencies have since been merged into
 `environment.yml`, and `run_module3.py` runs `run_m3.py` in the `scdock2` env.
-`env.yml` is no longer used, and the line in `prepare.txt` that says the
-pipeline uses `scdock2_m3` is out of date.
+`env.yml` is no longer used.
