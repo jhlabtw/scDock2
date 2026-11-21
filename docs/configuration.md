@@ -86,8 +86,13 @@ Optional:
 | Setting | What it does |
 |---|---|
 | `include_ambiguous` | Add the `ambiguous` layer to `spliced`, so `spliced` is `mature` + `ambiguous`. Default `true`. Set `false` to use `mature` alone as `spliced`. |
-| `class_key` | The `adata.obs` column the velocity plot is coloured by. Default `leiden`. Set it to `cell_type` to colour by module1's annotation. |
-| `top_n_tfs` | Keep only the top N transcription factors by out-degree. By default every identified TF is kept. |
+| `class_key` | The `adata.obs` column the velocity plot is coloured by. Default `leiden`. Set it to `cell_type` to colour by module1's annotation. With `key_tf_method: perturbation`, the terminal states are also named after this column. |
+| `key_tf_method` | How the key transcription factors (TFs) are found. Default `regulon_activity`: score each TF's regulon in the GRN that RegVelo learned, in every cell, and keep the TFs whose program is running in enough cells (`TF_list_global.txt`). Needs a GPU. `perturbation`: knock out each TF in RegVelo's model and measure how much the cells' chances of reaching each terminal state change; CellRank picks the terminal states (`TF_list_perturbation.txt`). Needs a GPU and takes one to three minutes per TF. `out_degree`: rank the TFs of the prior GRN by how many genes each one regulates (`key_TF_table.csv`). See the [Module 2 Tutorial](tutorials/module2.md#what-module2-does). |
+| `min_frac_active` | `regulon_activity` only. A TF is a key TF when its program is significantly running in at least this fraction of cells. Default `0.1`. |
+| `min_frac_expressed` | `regulon_activity` only. ...and its own mRNA is detected in at least this fraction of cells. Default `0.1`. |
+| `n_states` | `perturbation` only. How many macrostates CellRank computes before it keeps the stable ones as terminal states. Default `10`. Too many splits off small clusters that CellRank then calls terminal. |
+| `min_effect` | `perturbation` only. A TF is a key TF when knocking it out shifts the chance of reaching some terminal state by at least this, measured as AUC − 0.5. Default `0.03`. |
+| `top_n_tfs` | `out_degree` only. Keep only the top N transcription factors by out-degree. By default every identified TF is kept. |
 
 ## module3
 

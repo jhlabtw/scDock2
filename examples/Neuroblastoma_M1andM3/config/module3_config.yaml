@@ -3,10 +3,9 @@
 # run_module3.py: docker login to nvcr.io -> start the DiffDock NIM container (if not
 # already running) -> wait for it to be ready -> run
 # scripts/module3/m3main_script/run_m3.py --project PROJECT_FOLDER --drug-folder DRUG_FOLDER
-# See scripts/module3/m3main_script/prepare.txt for the manual equivalent.
 
 # NGC_API_KEY: your personal NVIDIA NGC API key, from
-# https://org.ngc.nvidia.com/account/api-key -- needed to pull/run the DiffDock NIM
+# https://build.nvidia.com/settings/api-keys -- needed to pull/run the DiffDock NIM
 # container. Optional here: if left blank, run_module3.py falls back to the
 # NGC_API_KEY environment variable instead (`export NGC_API_KEY=...`), which avoids
 # keeping the key in a plaintext file at all.

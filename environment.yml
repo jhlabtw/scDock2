@@ -44,6 +44,12 @@ dependencies:
   - requests=2.34.2 # module3: diffdock_nim_runner.py 呼叫本地 DiffDock NIM 的 REST API
   - rdkit=2026.03.1 # module3: 讀寫/處理 SDF ligand
   - unidock=1.2.0 # module3: unidock_runner.py 的 local refinement docking 引擎
+  # petsc4py/slepc4py are deliberately absent. CellRank uses them, if installed,
+  # for a sparse eigensolver in KeyTFidentification.py --method perturbation, but
+  # conda-forge's builds pull MPI hdf5/openmpi, which together with unidock's
+  # CUDA/boost pins leave this file unsolvable (checked 2026-11 with libmamba).
+  # perturbation works without them: CellRank then computes the macrostates on a
+  # dense matrix, once per run.
   - pip:
       - scvelo==0.3.4 # 速率分析基礎套件
       - regvelo==0.4.2 # 目標套件
@@ -54,6 +60,7 @@ dependencies:
       - kb-python==0.30.2 # module0: kb ref / kb count (fastq -> spliced/unspliced h5ad)
       - torch==2.5.1 # module2: RegVelo_analysis.py (REGVELOVI is a torch/scvi-tools model)
       - scvi-tools==1.2.0 # module2: RegVelo_analysis.py
-      - cellrank==2.0.7 # module2: RegVelo_analysis.py
+      - cellrank==2.0.7 # module2: RegVelo_analysis.py, KeyTFidentification.py (perturbation)
       - mygene==3.2.2 # module2: GRNinference.py (Ensembl ID -> gene symbol)
+      - decoupler==2.1.4 # module2: KeyTFidentification.py (regulon_activity, ULM scoring)
       - git+https://github.com/dptech-corp/Uni-Dock.git@1.2.0#subdirectory=unidock_tools # module3: unidock_runner.py, matches conda unidock=1.2.0

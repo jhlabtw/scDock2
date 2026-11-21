@@ -21,7 +21,7 @@ reference:
   t2c_cdna: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/t2c_cdna.txt       # [string] Required. Spliced transcript capture list.
   t2c_nascent: ~/scDock2/reference/10x_arc_grch38_2020_a_2_0_0/t2c_nascent.txt # [string] Required. Unspliced transcript capture list.
   tmp_dir: ./tmp_kb_ref            # [string] kb ref --tmp. Default "./tmp_kb_ref".
-  keep_tmp: true                   # [boolean] kb ref --keep-tmp. Default true.
+  keep_tmp: false                  # [boolean] kb ref --keep-tmp. Default false.
   verbose: true                    # [boolean] kb ref --verbose. Default true.
   skip_if_index_exists: true       # [boolean] Skip `kb ref` when index_path already exists, so re-running the pipeline doesn't rebuild a multi-hour index every time. Default true.
   # log_path: ~/logs/kb_ref.log    # [string/null] Tee kb ref's output to this file. null = not written. Default null.
@@ -36,7 +36,7 @@ kb_count:
   cellranger: true             # [boolean] Pass --cellranger. Default true.
   threads: 12                   # [integer] kb count -t. Default 8.
   memory: 64G                    # [string] kb count -m. Default "16G".
-  keep_tmp: true                  # [boolean] kb count --keep-tmp. Default true.
+  keep_tmp: false                 # [boolean] kb count --keep-tmp. Default false.
   log_dir: ~/logs                  # [string/null] Directory for each sample's kb_count_<name>.log. null = not written. Default null.
   samples:                           # [list] Required. One entry per sample.
     - name: SRR6470906               #   [string] Sample name -- tags adata.obs["sample"] and names this sample's log file.

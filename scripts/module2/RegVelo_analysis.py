@@ -34,6 +34,7 @@ TRAIN_BATCH_SIZE = 5000
 OUTPUT_BATCH_SIZE = 5000
 CLUSTER_KEY = "leiden"
 SEED = 0
+FIGURE_DPI = 200  # velocity stream plots; the 80 dpi of set_figure_params is for the screen
 
 
 def min_max_scaling(data):
@@ -53,6 +54,43 @@ def parse_args():
     parser.add_argument("--output_dir",required=True,help="Directory to write the trained model, output h5ad, and figures to.",)
     parser.add_argument("--class_key",default="CellClass",help="adata.obs column used to color the class-level velocity plot (default: %(default)s).",)
     return parser.parse_args()
+
+
+def velocity_stream_plot(adata, key, path):
+    """Velocity streamlines colored by `key`, each category named on its cells.
+
+    scvelo's default label is large and bold, so with many categories or long
+    names (cell types) the labels pile up and hide the arrows. Smaller,
+    normal-weight labels with a white outline stay readable on top of the
+    streamlines, and smaller, half-transparent cells keep the arrows visible.
+    Labels that still overlap are pushed apart with adjustText, with a thin
+    line back to where scvelo put them.
+    """
+    fig, ax = plt.subplots(figsize=(9, 7))
+    scv.pl.velocity_embedding_stream(
+        adata, basis="umap", color=key, title=key, ax=ax, show=False,
+        legend_loc="on data", legend_fontsize=8, legend_fontweight="normal",
+        legend_fontoutline=2, size=20, alpha=0.5,
+        linewidth=0.8, arrow_size=1.0, density=1.5,
+    )
+    repel_labels(ax)
+    fig.savefig(path, dpi=FIGURE_DPI, bbox_inches="tight")
+    plt.close(fig)
+
+
+def repel_labels(ax):
+    """Push apart the category labels scvelo wrote on the plot (ax.texts)."""
+    texts = [t for t in ax.texts if t.get_text()]
+    try:
+        from adjustText import adjust_text
+    except ImportError:  # optional: labels then stay where scvelo put them
+        print("adjustText not installed; overlapping velocity plot labels are left as they are.")
+        return
+    if len(texts) > 1:
+        adjust_text(
+            texts, ax=ax, expand=(1.15, 1.3), ensure_inside_axes=True,
+            arrowprops=dict(arrowstyle="-", color="0.35", lw=0.5),
+        )
 
 
 def main():
@@ -121,23 +159,14 @@ def main():
 
     scv.tl.velocity_graph(adata)
 
-    scv.pl.velocity_embedding_stream(
-        adata, basis="umap", title="", color=args.class_key, show=False
-    )
-    plt.savefig(
+    velocity_stream_plot(
+        adata, args.class_key,
         os.path.join(figures_dir, "velocity_embedding_stream_class.png"),
-        bbox_inches="tight",
     )
-    plt.close()
-
-    scv.pl.velocity_embedding_stream(
-        adata, basis="umap", color=[CLUSTER_KEY], show=False
-    )
-    plt.savefig(
+    velocity_stream_plot(
+        adata, CLUSTER_KEY,
         os.path.join(figures_dir, "velocity_embedding_stream_cluster.png"),
-        bbox_inches="tight",
     )
-    plt.close()
 
     adata.obs["latent_time"] = adata.layers["fit_t"].mean(1)
     scv.pl.scatter(
@@ -160,9 +189,9 @@ def main():
     print(f"Figures saved to: {figures_dir}")
     print(f"Output AnnData saved to: {output_h5ad}")
     print(
-        "To rank important TFs (in silico knock-out screening), run:\n"
-        f"  python KeyTFinference.py --input {output_h5ad} --model {model_path} "
-        f"--output_dir {args.output_dir}"
+        "To identify key TFs from this model's refined GRN, run:\n"
+        f"  python KeyTFidentification.py --input {output_h5ad} --model {model_path} "
+        f"--output_dir <output_dir>"
     )
 
 

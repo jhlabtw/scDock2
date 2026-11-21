@@ -95,7 +95,9 @@ Run these four commands before your first module1 run.
    ```
 
    It should print the same GPU table as step 1, this time from inside a
-   container. The first run pulls the small `ubuntu:22.04` image.
+   container. If `ubuntu:22.04` isn't on your system yet, Docker prints
+   `Unable to find image 'ubuntu:22.04' locally` and downloads it
+   automatically before running `nvidia-smi`.
 
 ## Files module2 needs for GRN inference
 
@@ -150,7 +152,7 @@ or newer, and NVIDIA only lists data-center and professional GPUs as tested
 
 module3 starts NVIDIA's DiffDock NIM container, which needs an NGC API key to
 `docker login` and pull the image. Get a key from the
-[NGC API key page](https://org.ngc.nvidia.com/account/api-key), then supply
+[API keys page](https://build.nvidia.com/settings/api-keys), then supply
 it in one of two ways:
 
 - **Environment variable (recommended, so the key never lands in a file):**

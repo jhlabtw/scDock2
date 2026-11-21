@@ -11,7 +11,7 @@ reference: # `kb ref --workflow nac ...` -- built on the first run, reused after
   t2c_cdna: ./data/reference/10x_arc_grch38_2020_a_2_0_0/t2c_cdna.txt
   t2c_nascent: ./data/reference/10x_arc_grch38_2020_a_2_0_0/t2c_nascent.txt
   tmp_dir: ./outputs/Forebrain_M0toM3/tmp_kb_ref
-  keep_tmp: true
+  keep_tmp: false
   verbose: true
   skip_if_index_exists: true # once nac_index.idx exists, kb ref is skipped
 kb_count: # `kb count --workflow nac --h5ad --cellranger ...` per sample
@@ -23,7 +23,7 @@ kb_count: # `kb count --workflow nac --h5ad --cellranger ...` per sample
   cellranger: true
   threads: 24
   memory: 64G
-  keep_tmp: true
+  keep_tmp: false
   log_dir: ./outputs/Forebrain_M0toM3/logs
   samples:
     - name: SRR6470906
