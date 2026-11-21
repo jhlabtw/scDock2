@@ -197,7 +197,7 @@ them directly, not through a container. Just set `DRUG_FOLDER` in the module3
 config to the folder (Step 5).
 
 The 43 drugs are only the example. The repository also has the full
-FDA-approved drug list (`examples/drug_dataset/fda_202509/fda.txt`, 1829 CAS
+FDA-approved drug list (`examples/drug_dataset/fda_20261110/fda.txt`, 1862 CAS
 numbers). Only the drugs that have a 3D structure in PubChem are kept once
 you download it. To use it, or your own list, see
 [The drug list](module3.md#the-drug-list).

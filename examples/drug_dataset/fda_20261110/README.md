@@ -3,13 +3,13 @@
 The full list of FDA-approved drugs, rebuilt from the latest Drugs@FDA
 release: 1862 CAS numbers, one per line (`fda.txt`). It is made with the
 same script and the same steps as the original scDock's
-[`fda_202509`](../fda_202509/README.md) list.
+[`fda_202509`](https://github.com/Andrewneteye4343/scDock/tree/main/FDA_parent_compounds_202509) list.
 
 | Item | Content |
 | --- | --- |
 | Source | The [FDA Drugs Database](https://www.fda.gov/drugs/drug-approvals-and-databases/drugsfda-data-files) (`Dafdat20261110.zip`), version of 2026-11-10 (accessed 2026-11-12) |
 | Content | The CAS number of each drug's **parent compound** (its main active ingredient), looked up in PubChem on 2026-11-12. |
-| Files | See the table below. `fda.txt` has the same format as `../cas.txt` and `../fda_202509/fda.txt`. |
+| Files | See the table below. `fda.txt` has the same format as `../cas.txt`. |
 
 | File | What it is |
 | --- | --- |
@@ -47,11 +47,14 @@ same script and the same steps as the original scDock's
 Ivermectin is the most likely drug to be missed here. If you need it, add
 `71827-03-7` to `fda.txt` by hand.
 
-To see the full lists of added and dropped CAS numbers, run from this folder:
+To see the full lists of added and dropped CAS numbers, run from this folder
+(the first command downloads fda_202509's `fda.txt` from the original scDock):
 
 ```bash
-comm -13 <(tr -d '\r' < ../fda_202509/fda.txt | sort) <(sort fda.txt)   # added
-comm -23 <(tr -d '\r' < ../fda_202509/fda.txt | sort) <(sort fda.txt)   # dropped
+curl -sL https://raw.githubusercontent.com/Andrewneteye4343/scDock/main/FDA_parent_compounds_202509/fda.txt \
+    | tr -d '\r' | sort > /tmp/fda_202509.txt
+comm -13 /tmp/fda_202509.txt <(sort fda.txt)   # added
+comm -23 /tmp/fda_202509.txt <(sort fda.txt)   # dropped
 ```
 
 ## How the original fda.txt was made
