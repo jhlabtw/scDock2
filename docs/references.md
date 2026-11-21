@@ -113,12 +113,15 @@ both papers:
 [Module 2](tutorials/module2.md) infers a gene regulatory network and
 computes RNA velocity.
 
-**flashSCENIC** infers the network. It replaces the slow steps of SCENIC with
-GPU versions, using RegDiffusion for the network inference. flashSCENIC's
-repository doesn't list a paper to cite, so cite the SCENIC papers and
-RegDiffusion below, and mention flashSCENIC and its
-[repository](https://github.com/haozhu233/flashscenic).
+**flashSCENIC** ([repository](https://github.com/haozhu233/flashscenic))
+infers the network. It replaces the slow steps of SCENIC with GPU versions,
+using RegDiffusion for the network inference. Cite flashSCENIC itself,
+together with the SCENIC papers and RegDiffusion below.
 
+- Zhu H, Cardenal-Antolin G, Jin X, et al. flashscenic: accelerated GRN
+  analysis with RegDiffusion for large-scale single-cell data. *bioRxiv*
+  2026.10.26.761795 (2026).
+  [doi:10.64898/2026.10.26.761795](https://doi.org/10.64898/2026.10.26.761795).
 - Aibar S, González-Blas CB, Moerman T, et al. SCENIC: single-cell regulatory
   network inference and clustering. *Nature Methods* 14, 1083–1086 (2017).
   [doi:10.1038/nmeth.4463](https://doi.org/10.1038/nmeth.4463).
