@@ -190,7 +190,7 @@ of the Aerts lab. Please also acknowledge them.
   sequences. *Nucleic Acids Research* 52, D368–D375 (2024).
   [doi:10.1093/nar/gkad1011](https://doi.org/10.1093/nar/gkad1011).
 
-**DiffDock** does the blind docking. The DiffDock repository asks you to cite
+**DiffDock** does the global docking. The DiffDock repository asks you to cite
 the first paper, and the second one too if you use DiffDock-L:
 
 - Corso G, Stärk H, Jing B, Barzilay R, Jaakkola T. DiffDock: Diffusion
@@ -202,7 +202,7 @@ the first paper, and the second one too if you use DiffDock-L:
   Representations (ICLR)* (2024).
   [arXiv:2402.18396](https://arxiv.org/abs/2402.18396).
 
-**Uni-Dock** refines the poses on the GPU, with the **AutoDock Vina** scoring
+**Uni-Dock** does the local pose refinement on the GPU, with the **AutoDock Vina** scoring
 function:
 
 - Yu Y, Cai C, Wang J, Bo Z, Zhu Z, Zheng H. Uni-Dock: GPU-Accelerated

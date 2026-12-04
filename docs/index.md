@@ -40,9 +40,9 @@ be run on its own, or chained in one command with `run_pipeline.py`:
   [Module 2 Tutorial](tutorials/module2.md).
 - **module3 — molecular docking.** For each candidate protein from
   module1's LIANA output, downloads a receptor structure, runs a coarse
-  GPU-batched blind docking screen with
+  GPU-batched global docking screen with
   [NVIDIA DiffDock NIM](https://docs.nvidia.com/nim/bionemo/diffdock/latest/),
-  keeps the top poses, and refines them locally with
+  keeps the top poses, and runs local pose refinement on them with
   [Uni-Dock](https://github.com/dptech-corp/Uni-Dock) on the GPU to produce a
   ranked list of drug candidates. See the
   [Module 3 Tutorial](tutorials/module3.md).

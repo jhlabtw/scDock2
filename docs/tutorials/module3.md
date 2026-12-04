@@ -81,13 +81,13 @@ expensive, focused refinement of only the best ones.
    single chain covers at least 80% of the protein. If several qualify, it
    takes the one with the highest coverage, then the best resolution. If none
    qualifies, it falls back to an AlphaFold DB predicted model.
-2. **Blind docking with DiffDock NIM.** Sends the ligands in `DRUG_FOLDER` to
+2. **Global docking with DiffDock NIM.** Sends the ligands in `DRUG_FOLDER` to
    DiffDock NIM in batches (30 per batch by default), and asks for 10 poses per
    ligand by default. Batches that were already completed are skipped, so an
    interrupted run can resume.
 3. **Pose selection.** Takes each ligand's top-ranked pose and its confidence
    score, sorts the ligands by confidence, and keeps only the top 20%.
-4. **Local refinement with Uni-Dock.** For each surviving pose, builds a search
+4. **Local pose refinement with Uni-Dock.** For each surviving pose, builds a search
    box centered on where DiffDock placed it, and refines the pose on the GPU
    with Uni-Dock, using the Vina scoring function. This searches around the
    predicted binding site instead of the whole protein.
