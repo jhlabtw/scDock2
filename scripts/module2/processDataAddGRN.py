@@ -92,6 +92,78 @@ def ensure_spliced_unspliced(adata, include_ambiguous=True):
     return adata
 
 
+def ensure_counts_layer(adata):
+    """Copy raw counts from adata.X into adata.layers["counts"] when it's missing.
+
+    KeyTFidentification.py's regulon_activity method normalizes
+    layers["counts"] itself. module1 always writes that layer, but data that
+    starts at module2 (e.g. a downloaded atlas) may only have raw counts in X.
+    X is copied only when it holds non-negative whole numbers; a normalized or
+    scaled X is left alone with a warning.
+    """
+    if "counts" in adata.layers:
+        return
+    # Check a sample: the stored values of a sparse X, or the first rows of a dense one.
+    if hasattr(adata.X, "tocsr"):
+        values = adata.X.tocsr()[:1000].data
+    else:
+        values = np.asarray(adata.X[:1000]).ravel()
+    if values.size and (values.min() < 0 or not np.allclose(values, np.round(values))):
+        print("WARNING: adata has no 'counts' layer and adata.X is not raw counts; "
+              "KeyTFidentification.py --method regulon_activity will fail without it.")
+        return
+    adata.layers["counts"] = adata.X.copy()
+    print("adata had no 'counts' layer; copied the raw counts in adata.X into it.")
+
+
+def neighbor_graph_problem(adata):
+    """Return why adata's neighbor graph can't be reused, or None if it can.
+
+    Applies the same tests scVelo does before it uses a graph: velocity_graph()
+    stops when any cell has no neighbors, and its neighbors_to_be_recomputed()
+    rejects a graph whose largest neighbor count is more than 10x its smallest.
+    A graph can fail these when it was computed outside this pipeline (e.g. a
+    downloaded atlas's scVI graph) or when cells were dropped after it was built.
+    """
+    neighbors = adata.uns.get("neighbors")
+    if not isinstance(neighbors, dict) or "params" not in neighbors:
+        return "no neighbor graph"
+    distances_key = neighbors.get("distances_key", "distances")
+    connectivities_key = neighbors.get("connectivities_key", "connectivities")
+    for key in (distances_key, connectivities_key):
+        if key not in adata.obsp:
+            return f"adata.obsp['{key}'] is missing"
+    n_neighs = np.asarray((adata.obsp[distances_key] > 0).sum(axis=1)).ravel()
+    if n_neighs.min() == 0:
+        n_empty = int((n_neighs == 0).sum())
+        return f"{n_empty} cells have no neighbors"
+    if n_neighs.max() * 0.1 > n_neighs.min():
+        return (f"neighbor counts per cell range from {n_neighs.min()} to "
+                f"{n_neighs.max()}")
+    return None
+
+
+def ensure_valid_neighbors(adata):
+    """Keep adata's neighbor graph when scVelo can use it, otherwise rebuild it.
+
+    The rebuild keeps the representation the old graph was built on (module1's
+    X_pca_harmony or X_scVI, say) when that embedding is still in adata.obsm,
+    and its n_neighbors; otherwise it uses X_pca and 50 neighbors, the same as
+    the from-scratch path.
+    """
+    problem = neighbor_graph_problem(adata)
+    if problem is None:
+        return
+    params = adata.uns.get("neighbors", {}).get("params", {})
+    use_rep = params.get("use_rep")
+    if use_rep not in adata.obsm:
+        use_rep = "X_pca"
+    n_neighbors = int(params.get("n_neighbors", 50))
+    print(f"Recomputing the neighbor graph ({problem}): "
+          f"use_rep={use_rep}, n_neighbors={n_neighbors}.")
+    sc.pp.neighbors(adata, use_rep=use_rep, n_neighbors=n_neighbors)
+
+
 def run_processing(adata, output_dir):
     adata.var["Gene"] = adata.var_names
     adata.obs["CellID"] = adata.obs_names
@@ -131,6 +203,12 @@ def run_processing(adata, output_dir):
         sc.tl.pca(adata)
         n_pcs = adata.obsm["X_pca"].shape[1]
         sc.pp.neighbors(adata, n_pcs=n_pcs, n_neighbors=50)
+
+    # A reused embedding can come with a neighbor graph that scVelo can't use:
+    # one built outside this pipeline, or one that lost neighbors when cells
+    # were filtered out above. Check it now so scv.pp.moments and
+    # velocity_graph don't run on it.
+    ensure_valid_neighbors(adata)
 
     # Keep module1's own cluster identity instead of overwriting it with a fresh
     # leiden run: module1's obs["leiden"] survives untouched through the filtering/
@@ -215,6 +293,7 @@ def main():
     if "ENSG" in adata.var_names[0]:
             adata = convert_ensembl_to_symbol(adata, species=args.species)
     adata = ensure_spliced_unspliced(adata, include_ambiguous=args.include_ambiguous)
+    ensure_counts_layer(adata)
 
     if args.processing:
         adata = run_processing(adata, args.output_dir)
