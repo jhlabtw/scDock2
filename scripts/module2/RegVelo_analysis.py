@@ -168,7 +168,7 @@ def main():
         os.path.join(figures_dir, "velocity_embedding_stream_cluster.png"),
     )
 
-    adata.obs["latent_time"] = adata.layers["fit_t"].mean(1)
+    # latent_time stays min-max scaled to [0, 1] (set above); do not overwrite it here
     scv.pl.scatter(
         adata,
         basis="umap",
