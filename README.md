@@ -28,7 +28,7 @@ can run any module on its own or chain them with `scripts/run_pipeline.py`.
 | module0 | Quantifies raw fastq files into spliced and unspliced counts | [kb-python](https://www.kallistobus.tools/) |
 | module1 | QC, clustering, cell type annotation and cell-cell communication, with the compute-heavy steps on the GPU; the candidate proteins for docking come from here | [rapids-singlecell](https://rapids-singlecell.scverse.org/en/latest/), [scType](https://sctype.app), [LIANA](https://github.com/saezlab/liana) |
 | module2 | Infers a gene regulatory network, computes GRN-informed RNA velocity and ranks key transcription factors | [flashSCENIC](https://github.com/haozhu233/flashscenic), [RegVelo](https://github.com/theislab/regvelo) |
-| module3 | Docks the drugs against each candidate protein and refines the best poses | [DiffDock NIM](https://docs.nvidia.com/nim/bionemo/diffdock/latest/), [Uni-Dock](https://github.com/dptech-corp/Uni-Dock) |
+| module3 | Docks the drugs against each candidate protein (global docking) and refines the best poses (local pose refinement) | [DiffDock NIM](https://docs.nvidia.com/nim/bionemo/diffdock/latest/), [Uni-Dock](https://github.com/dptech-corp/Uni-Dock) |
 
 Which modules to run depends on what you start from and what you want:
 

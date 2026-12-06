@@ -19,12 +19,18 @@ scDock2 rebuilds scDock, so please also cite it.
 ## module0
 
 [Module 0](tutorials/module0.md) quantifies raw fastq files with
-**kb-python**, which uses **kallisto** and **bustools**.
+**kb-python**, which uses **kallisto** and **bustools**. It runs kb-python's
+**nac** workflow, which quantifies nascent, mature and ambiguous counts
+separately.
 
 - Sullivan DK, Min KH, Hjörleifsson KE, et al. kallisto, bustools and
   kb-python for quantifying bulk, single-cell and single-nucleus RNA-seq.
   *Nature Protocols* 20, 587–607 (2025).
   [doi:10.1038/s41596-024-01057-0](https://doi.org/10.1038/s41596-024-01057-0).
+- Sullivan DK, Hjörleifsson KE, Swarna NP, et al. Accurate quantification of
+  nascent and mature RNAs from single-cell and single-nucleus RNA-seq.
+  *Nucleic Acids Research* 53(1), gkae1137 (2025).
+  [doi:10.1093/nar/gkae1137](https://doi.org/10.1093/nar/gkae1137).
 - Melsted P, Booeshaghi AS, Liu L, et al. Modular, efficient and
   constant-memory single-cell RNA-seq preprocessing. *Nature Biotechnology*
   39, 813–818 (2021).
@@ -107,12 +113,15 @@ both papers:
 [Module 2](tutorials/module2.md) infers a gene regulatory network and
 computes RNA velocity.
 
-**flashSCENIC** infers the network. It replaces the slow steps of SCENIC with
-GPU versions, using RegDiffusion for the network inference. flashSCENIC's
-repository doesn't list a paper to cite, so cite the SCENIC papers and
-RegDiffusion below, and mention flashSCENIC and its
-[repository](https://github.com/haozhu233/flashscenic).
+**flashSCENIC** ([repository](https://github.com/haozhu233/flashscenic))
+infers the network. It replaces the slow steps of SCENIC with GPU versions,
+using RegDiffusion for the network inference. Cite flashSCENIC itself,
+together with the SCENIC papers and RegDiffusion below.
 
+- Zhu H, Cardenal-Antolin G, Jin X, et al. flashscenic: accelerated GRN
+  analysis with RegDiffusion for large-scale single-cell data. *bioRxiv*
+  2026.10.26.761795 (2026).
+  [doi:10.64898/2026.10.26.761795](https://doi.org/10.64898/2026.10.26.761795).
 - Aibar S, González-Blas CB, Moerman T, et al. SCENIC: single-cell regulatory
   network inference and clustering. *Nature Methods* 14, 1083–1086 (2017).
   [doi:10.1038/nmeth.4463](https://doi.org/10.1038/nmeth.4463).
@@ -184,7 +193,7 @@ of the Aerts lab. Please also acknowledge them.
   sequences. *Nucleic Acids Research* 52, D368–D375 (2024).
   [doi:10.1093/nar/gkad1011](https://doi.org/10.1093/nar/gkad1011).
 
-**DiffDock** does the blind docking. The DiffDock repository asks you to cite
+**DiffDock** does the global docking. The DiffDock repository asks you to cite
 the first paper, and the second one too if you use DiffDock-L:
 
 - Corso G, Stärk H, Jing B, Barzilay R, Jaakkola T. DiffDock: Diffusion
@@ -196,7 +205,7 @@ the first paper, and the second one too if you use DiffDock-L:
   Representations (ICLR)* (2024).
   [arXiv:2402.18396](https://arxiv.org/abs/2402.18396).
 
-**Uni-Dock** refines the poses on the GPU, with the **AutoDock Vina** scoring
+**Uni-Dock** does the local pose refinement on the GPU, with the **AutoDock Vina** scoring
 function:
 
 - Yu Y, Cai C, Wang J, Bo Z, Zhu Z, Zheng H. Uni-Dock: GPU-Accelerated
