@@ -1,10 +1,12 @@
 import argparse
 import os
+import random
 import scanpy as sc
 import flashscenic as fs
 import numpy as np
 import mygene # Transfer the gene Ensembl ID to gene symbol
 import pandas as pd
+import torch
 
 
 def parse_args():
@@ -16,7 +18,28 @@ def parse_args():
     parser.add_argument("--motif_path", required=True, help="Path to motif annotation .tbl file")
     parser.add_argument("--species", required=True, choices=["human", "mouse"], help="Species of the dataset")
     parser.add_argument("--output_dir", required=True, help="Directory to write output files to")
+    parser.add_argument("--seed", type=parse_seed, default=0,
+                        help="Random seed for GRN inference, so a rerun gives the same GRN (default: 0). "
+                             "'none' picks a random seed and prints it, so that run can still be reproduced.")
     return parser.parse_args()
+
+
+def parse_seed(value):
+    if value.strip().lower() in ("none", "null"):
+        return None
+    seed = int(value)
+    if seed < 0:
+        raise argparse.ArgumentTypeError(f"--seed must be >= 0, got {seed}")
+    return seed
+
+
+def set_seed(seed):
+    # run_flashscenic() passes its seed only to AUCell, not to RegDiffusion, so seed globally too
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 def convert_ensembl_to_symbol(adata, species="human"):
@@ -51,6 +74,14 @@ def main():
     args = parse_args()
     os.makedirs(args.output_dir, exist_ok=True)
 
+    if args.seed is None:
+        seed = random.SystemRandom().randrange(2 ** 31)
+        print(f"GRN seed: {seed} (randomly chosen; set seed: {seed} to reproduce this run)")
+    else:
+        seed = args.seed
+        print(f"GRN seed: {seed}")
+    set_seed(seed)
+
     adata = sc.read_h5ad(args.adata)
 
     # Filter low expressed gene and cells
@@ -70,7 +101,8 @@ def main():
     result = fs.run_flashscenic(exp_matrix, gene_names, species=args.species,
                                 tf_list_path=args.tf_list_path,
                                 ranking_db_paths=args.feathers_path,
-                                motif_annotation_path=args.motif_path)
+                                motif_annotation_path=args.motif_path,
+                                seed=seed)
 
     # Results
     regulon_names = result['regulon_names']  # regulon labels

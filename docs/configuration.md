@@ -85,6 +85,7 @@ Optional:
 
 | Setting | What it does |
 |---|---|
+| `seed` | The random seed of GRN inference, so running again on the same data gives the same GRN (the last digits can still differ on a different GPU or library version). Default `0`. Set `null` to pick a new seed every run; the log then prints it as `GRN seed: N`, and `seed: N` repeats that run. |
 | `include_ambiguous` | Add the `ambiguous` layer to `spliced`, so `spliced` is `mature` + `ambiguous`. Default `true`. Set `false` to use `mature` alone as `spliced`. |
 | `class_key` | The `adata.obs` column the velocity plot is coloured by. Default `leiden`. Set it to `cell_type` to colour by module1's annotation. With `key_tf_method: perturbation`, the terminal states are also named after this column. |
 | `key_tf_method` | How the key transcription factors (TFs) are found. Default `regulon_activity`: score each TF's regulon in the GRN that RegVelo learned, in every cell, and keep the TFs whose program is running in enough cells (`TF_list_global.txt`). Needs a GPU. `perturbation`: knock out each TF in RegVelo's model and measure how much the cells' chances of reaching each terminal state change; CellRank picks the terminal states (`TF_list_perturbation.txt`). Needs a GPU and takes one to three minutes per TF. `out_degree`: rank the TFs of the prior GRN by how many genes each one regulates (`key_TF_table.csv`). See the [Module 2 Tutorial](tutorials/module2.md#what-module2-does). |
