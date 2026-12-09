@@ -260,7 +260,7 @@ def add_prior_grn(adata, grn_path, processing):
         return adata
 
     # 對齊 adata 和 GRN 裡面的 gene，刪掉一些不重要的基因
-    adata = rgv.pp.set_prior_grn(adata, GRN.T, keep_dim=True)
+    adata = rgv.pp.set_prior_grn(adata, GRN.T)
 
     # 留下最有 velocity information 的 gene
     velocity_genes = rgv.pp.preprocess_data(adata.copy()).var_names.tolist()
@@ -273,6 +273,8 @@ def add_prior_grn(adata, grn_path, processing):
 
     # update skeleton matrix
     adata.uns["skeleton"] = adata.uns["skeleton"].loc[adata.var_names.tolist(), adata.var_names.tolist()]
+
+    adata = rgv.pp.filter_genes(adata)
 
     # perform min-max scaling
     adata = rgv.pp.preprocess_data(adata, filter_on_r2=False)
