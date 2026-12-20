@@ -1,7 +1,7 @@
 # module2 config — `run_module2.py --adata IN.h5ad --config configs/module2_config.yaml --output_dir OUT_DIR`
 #
 # Only replaces run_module2.py's own flags (tf_list_path/feathers_path/motif_path/
-# species/processing/include_ambiguous/class_key/key_tf_method/min_frac_active/
+# species/seed/processing/include_ambiguous/class_key/key_tf_method/min_frac_active/
 # min_frac_expressed/n_states/min_effect/top_n_tfs); the 4 real scripts it
 # chains (GRNinference.py / processDataAddGRN.py / RegVelo_analysis.py /
 # KeyTFidentification.py) still take their own plain CLI flags when run standalone --
@@ -18,6 +18,7 @@ feathers_path:                      # [list] Required. cisTarget ranking databas
   - /path/to/db2.feather
 motif_path: /path/to/motifs.tbl     # [string] Required. Motif annotation .tbl file.
 species: human                      # [string] "human" or "mouse". Required.
+seed: 0                             # [integer/null] Random seed for GRN inference, so rerunning gives the same GRN (up to GPU rounding). null = pick a random seed each run; it is printed in the log ("GRN seed: N"), so set seed: N to reproduce that run. Default 0.
 
 # ── Process + attach prior GRN (processDataAddGRN.py) ──────────────────────────
 processing: true         # [boolean] Run the full QC/normalize/cluster pipeline in processDataAddGRN.py. Set false when adata_hvg is already processed (e.g. module1 already clustered it) and you don't want it redone. Default true.

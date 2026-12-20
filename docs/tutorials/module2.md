@@ -140,7 +140,7 @@ outputs/run/module2/
 │   ├── regvelo_refined_grn.parquet                 # the GRN RegVelo learned (TF, target, weight)
 │   ├── regulon_activity_ulm_scores.parquet         # activity of every TF in every cell
 │   └── regulon_activity_ulm_padj.parquet           # its adjusted p-values
-└── pipeline_timing.txt
+└── pipeline_timing.txt                             # the GPU, CPU cores and RAM; each step's time and peak memory
 ```
 
 With `key_tf_method: perturbation`, `04_key_tf_identification/` holds instead:

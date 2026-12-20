@@ -15,6 +15,9 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 
+sys.path.insert(0, str(SCRIPT_DIR.parents[1]))  # scripts/, for resource_monitor.py
+from resource_monitor import ResourceMonitor  # noqa: E402
+
 RECEPTOR_DOWNLOADER = SCRIPT_DIR / "receptor_download.py"
 DIFFDOCK_RUNNER = SCRIPT_DIR / "diffdock_nim_runner.py"
 EXTRACT_POSE = SCRIPT_DIR / "extract_pose.py"
@@ -30,6 +33,15 @@ DIFFDOCK_NIM_BASE_URL = os.environ.get("SCDOCK_DIFFDOCK_NIM_BASE_URL", "http://l
 # same card (OOM risk), and overlapped genes make per-gene timings no longer
 # add up to wall-clock. Only enable when NIM runs on a separate GPU.
 PREFETCH_DIFFDOCK = os.environ.get("SCDOCK_M3_PREFETCH", "0") == "1"
+
+MONITOR = None
+STEP_WINDOWS = {}  # step label -> (start, end), for peak memory
+
+
+def peak_text(label):
+    if MONITOR is None or label not in STEP_WINDOWS:
+        return ""
+    return f" | {MONITOR.format_peak(*STEP_WINDOWS[label])}"
 
 
 # ============================================================
@@ -82,13 +94,17 @@ class GeneStepError(Exception):
     protein is skipped instead of aborting every other protein in the run."""
 
 
-def run_step(command, error_message):
+def run_step(command, error_message, label=None):
 
-    start = time.perf_counter()
+    start = MONITOR.mark() if MONITOR else time.perf_counter()
 
     result = subprocess.run(command)
 
-    elapsed = time.perf_counter() - start
+    end = MONITOR.mark() if MONITOR else time.perf_counter()
+    elapsed = end - start
+
+    if label is not None:
+        STEP_WINDOWS[label] = (start, end)
 
     if result.returncode != 0:
         raise GeneStepError(error_message)
@@ -102,7 +118,20 @@ def run_step(command, error_message):
 
 def main():
 
+    global MONITOR
+
     args = parse_args()
+
+    MONITOR = ResourceMonitor().start()
+    print(f"Hardware: {MONITOR.hardware_summary()}")
+
+    try:
+        run_module3(args)
+    finally:
+        MONITOR.stop()
+
+
+def run_module3(args):
 
     project = args.project.expanduser().resolve()
     drug_folder = args.drug_folder.expanduser().resolve()
@@ -177,6 +206,7 @@ def main():
                 str(project),
             ],
             "ERROR: Receptor download failed",
+            "receptor_download",
         )
     except GeneStepError as e:
         sys.exit(str(e))
@@ -258,6 +288,7 @@ def main():
             ],
 
             f"DiffDock failed at {entry['gene']}",
+            (entry["gene"], "diffdock"),
         )
 
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -308,6 +339,7 @@ def main():
                     ],
 
                     f"Pose extraction failed at {gene}",
+                    (gene, "extract_pose"),
                 )
 
                 print(f"[{gene}] Step 3 completed in {format_duration(extract_pose_elapsed)}")
@@ -335,6 +367,7 @@ def main():
                     ],
 
                     f"Uni-Dock failed at {gene}",
+                    (gene, "unidock"),
                 )
 
                 print(f"[{gene}] Step 4 completed in {format_duration(unidock_elapsed)}")
@@ -372,7 +405,9 @@ def main():
                 # Protein complete
                 # ============================================
 
-                gene_elapsed = time.perf_counter() - gene_start
+                gene_end = time.perf_counter()
+                gene_elapsed = gene_end - gene_start
+                STEP_WINDOWS[(gene, "total")] = (gene_start, gene_end)
 
                 gene_timings[gene] = {
                     "diffdock": diffdock_elapsed,
@@ -399,7 +434,9 @@ def main():
     # Module complete
     # ========================================================
 
-    timings["total"] = time.perf_counter() - pipeline_start
+    pipeline_end = MONITOR.mark() if MONITOR else time.perf_counter()
+    timings["total"] = pipeline_end - pipeline_start
+    STEP_WINDOWS["total"] = (pipeline_start, pipeline_end)
 
     print()
     print("=" * 60)
@@ -427,20 +464,25 @@ def main():
     report_path = project / "module3_timing.txt"
 
     with open(report_path, "w") as f:
+        if MONITOR:
+            f.write(f"Hardware: {MONITOR.hardware_summary()}\n")
+
         f.write(f"Receptor download: {timings['receptor_download']:.2f}s "
-                 f"({format_duration(timings['receptor_download'])})\n")
+                 f"({format_duration(timings['receptor_download'])})"
+                 f"{peak_text('receptor_download')}\n")
 
         for gene, steps in gene_timings.items():
             f.write(f"[{gene}] DiffDock: {steps['diffdock']:.2f}s "
-                     f"({format_duration(steps['diffdock'])})\n")
+                     f"({format_duration(steps['diffdock'])}){peak_text((gene, 'diffdock'))}\n")
             f.write(f"[{gene}] Extract pose: {steps['extract_pose']:.2f}s "
-                     f"({format_duration(steps['extract_pose'])})\n")
+                     f"({format_duration(steps['extract_pose'])}){peak_text((gene, 'extract_pose'))}\n")
             f.write(f"[{gene}] Uni-Dock: {steps['unidock']:.2f}s "
-                     f"({format_duration(steps['unidock'])})\n")
+                     f"({format_duration(steps['unidock'])}){peak_text((gene, 'unidock'))}\n")
             f.write(f"[{gene}] Total: {steps['total']:.2f}s "
-                     f"({format_duration(steps['total'])})\n")
+                     f"({format_duration(steps['total'])}){peak_text((gene, 'total'))}\n")
 
-        f.write(f"Total: {timings['total']:.2f}s ({format_duration(timings['total'])})\n")
+        f.write(f"Total: {timings['total']:.2f}s ({format_duration(timings['total'])})"
+                f"{peak_text('total')}\n")
 
         if failed_genes:
             f.write(f"\nSkipped proteins ({len(failed_genes)}):\n")

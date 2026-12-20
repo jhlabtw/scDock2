@@ -16,6 +16,15 @@ import requests
 MIN_COVERAGE = 0.80
 ORGANISM_ID = 9606
 
+# The 20 standard amino acids, as in scDock v1
+# (functions/prepare_receptor.py:keep_protein_only).
+STANDARD_AA = {
+    "ALA", "ARG", "ASN", "ASP", "CYS",
+    "GLN", "GLU", "GLY", "HIS", "ILE",
+    "LEU", "LYS", "MET", "PHE", "PRO",
+    "SER", "THR", "TRP", "TYR", "VAL",
+}
+
 session = requests.Session()
 session.headers.update({
     "User-Agent": "scDock2-receptor-downloader/2.1"
@@ -457,10 +466,150 @@ def select_best_pdb(
 # Download experimental PDB
 # ============================================================
 
+def protein_chains_in_pdb(
+    pdb_text
+):
+    """Chain IDs carrying ATOM records in the first model."""
+
+    chains = set()
+    model_index = 0
+
+    for line in pdb_text.splitlines():
+
+        tag = line[:6]
+
+        if tag == "MODEL ":
+            model_index += 1
+            continue
+
+        if model_index > 1:
+            continue
+
+        if tag == "ATOM  ":
+            chains.add(
+                line[21:22]
+            )
+
+    return chains
+
+
+def filter_pdb_chain(
+    pdb_text,
+    chain_id
+):
+    """Reduce a PDB entry to one chain's protein atoms.
+
+    Mirrors scDock v1 (functions/download_pdb_chains_from_csv.py
+    ChainSelect + prepare_receptor.keep_protein_only):
+
+      - first MODEL only           (NMR ensembles)
+      - the target chain only      (drops antibodies, partners, copies)
+      - altLoc blank or "A"        (single side-chain conformer)
+      - standard amino acids only  (drops HETATM: ligands, glycans,
+                                    ions, waters, modified residues)
+
+    Returns (lines, stats). Empty lines means nothing survived, which
+    the caller must treat as a failed PDB so AlphaFold is used instead.
+    """
+
+    kept = []
+    residues = set()
+    removed_het = {}
+    removed_altloc = 0
+    model_index = 0
+
+    chains_present = (
+        protein_chains_in_pdb(
+            pdb_text
+        )
+    )
+
+    for line in pdb_text.splitlines():
+
+        tag = line[:6]
+
+        if tag == "MODEL ":
+            model_index += 1
+            continue
+
+        if model_index > 1:
+            continue
+
+        if tag not in ("ATOM  ", "HETATM"):
+            continue
+
+        if line[21:22] != chain_id:
+            continue
+
+        resname = (
+            line[17:20].strip()
+        )
+
+        if (
+            tag == "HETATM"
+            or resname not in STANDARD_AA
+        ):
+
+            removed_het[resname] = (
+                removed_het.get(resname, 0)
+                + 1
+            )
+
+            continue
+
+        altloc = line[16:17]
+
+        if altloc not in (" ", "A"):
+            removed_altloc += 1
+            continue
+
+        kept.append(line)
+
+        residues.add(
+            line[22:27]
+        )
+
+    stats = {
+        "chains_in_entry":
+            sorted(chains_present),
+
+        "chains_removed":
+            sorted(
+                chains_present
+                - {chain_id}
+            ),
+
+        "atoms_kept":
+            len(kept),
+
+        "residues_kept":
+            len(residues),
+
+        "hetatm_removed":
+            dict(
+                sorted(
+                    removed_het.items()
+                )
+            ),
+
+        "altloc_atoms_removed":
+            removed_altloc,
+    }
+
+    return kept, stats
+
+
 def download_pdb(
     pdb_id,
-    outfile
+    outfile,
+    chain_id
 ):
+    """Download a PDB entry and write only `chain_id` to `outfile`.
+
+    The unmodified download is kept under `raw/` for provenance. That
+    subdirectory is not matched by run_m3's `gene_dir.glob("*.pdb")`,
+    so only the filtered receptor reaches DiffDock and Uni-Dock.
+    """
 
     url = (
         "https://files.rcsb.org/"
@@ -474,11 +623,73 @@ def download_pdb(
 
     r.raise_for_status()
 
-    outfile.write_bytes(
+    raw_dir = (
+        outfile.parent
+        / "raw"
+    )
+
+    raw_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    (
+        raw_dir
+        / f"{pdb_id}_full.pdb"
+    ).write_bytes(
         r.content
     )
 
-    return url
+    pdb_text = r.content.decode(
+        "utf-8",
+        errors="replace"
+    )
+
+    lines, stats = (
+        filter_pdb_chain(
+            pdb_text,
+            chain_id
+        )
+    )
+
+    if not lines:
+
+        raise ValueError(
+            f"{pdb_id}: chain '{chain_id}' has no standard-residue "
+            f"ATOM records (chains in entry: "
+            f"{', '.join(stats['chains_in_entry']) or 'none'})"
+        )
+
+    outfile.write_text(
+        "\n".join(lines)
+        + "\nTER\nEND\n"
+    )
+
+    print(
+        f"Chain filter : kept chain {chain_id} "
+        f"({stats['residues_kept']} residues, "
+        f"{stats['atoms_kept']} atoms)"
+    )
+
+    if stats["chains_removed"]:
+
+        print(
+            f"Chains removed: "
+            f"{', '.join(stats['chains_removed'])}"
+        )
+
+    if stats["hetatm_removed"]:
+
+        print(
+            f"HETATM removed: "
+            + ", ".join(
+                f"{k}x{v}"
+                for k, v in
+                stats["hetatm_removed"].items()
+            )
+        )
+
+    return url, stats
 
 
 # ============================================================
@@ -822,21 +1033,49 @@ def main():
                 # PDB download + rollback protection
                 # --------------------------------------------
 
+                filter_stats = None
+
+                already_filtered = False
+
                 if pdb_file.exists():
 
-                    print(
-                        "PDB already exists, "
-                        "skip download."
+                    stale_chains = (
+                        protein_chains_in_pdb(
+                            pdb_file.read_text(
+                                errors="replace"
+                            )
+                        )
+                        - {chain_id}
                     )
 
-                    pdb_url = (
-                        "https://files.rcsb.org/"
-                        f"download/{pdb_id}.pdb"
-                    )
+                    if stale_chains:
 
-                    pdb_download_success = True
+                        # Written before chain filtering existed:
+                        # it still carries other chains, so rebuild
+                        # it rather than docking against them.
+                        print(
+                            f"Existing PDB also contains chain(s) "
+                            f"{', '.join(sorted(stale_chains))}; "
+                            f"re-downloading and filtering."
+                        )
 
-                else:
+                    else:
+
+                        print(
+                            "PDB already exists, "
+                            "skip download."
+                        )
+
+                        pdb_url = (
+                            "https://files.rcsb.org/"
+                            f"download/{pdb_id}.pdb"
+                        )
+
+                        pdb_download_success = True
+
+                        already_filtered = True
+
+                if not already_filtered:
 
                     print(
                         "Downloading full "
@@ -845,10 +1084,11 @@ def main():
 
                     try:
 
-                        pdb_url = (
+                        pdb_url, filter_stats = (
                             download_pdb(
                                 pdb_id,
-                                pdb_file
+                                pdb_file,
+                                chain_id
                             )
                         )
 
@@ -865,6 +1105,23 @@ def main():
                             "Falling back to "
                             "AlphaFold DB..."
                         )
+
+                        pdb_download_success = False
+
+                    except ValueError as e:
+
+                        print(
+                            f"PDB chain filter failed: "
+                            f"{e}"
+                        )
+
+                        print(
+                            "Falling back to "
+                            "AlphaFold DB..."
+                        )
+
+                        if pdb_file.exists():
+                            pdb_file.unlink()
 
                         pdb_download_success = False
 
@@ -918,6 +1175,9 @@ def main():
                             best_pdb[
                                 "chains_raw"
                             ],
+
+                        "chain_filter":
+                            filter_stats,
 
                         "pdb_file":
                             pdb_file.name,

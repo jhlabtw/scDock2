@@ -439,10 +439,32 @@ which, one plot for each group. How to read them:
 `Circle_plot_High.png`
 :::
 
-`Bubble_comparison_LowvsHigh_all.png` and `Bubble_comparison_LowvsHigh_top20.png`
-are bubble plots of the Low vs High comparison, for all pairs and for the top
-20 interactions. They are very wide, so they are too small to read on this
-page. Click a plot to open its PDF, where you can zoom in.
+module1 writes three bubble plots of the Low vs High comparison. All three put
+the ligand-receptor pair on the y axis and the sender-receiver cell-pair on the
+x axis, split into a Low and a High column so the two groups sit side by side.
+Dot colour is the strength of the interaction and dot size its specificity.
+
+`Bubble_comparison_LowvsHigh_top20_narrow.png` is the one to read first. It is
+the top 20 rows of `top20_LR_multiGroup.csv`, drawn over just the cell-pairs
+those rows were selected at. Note that neither axis comes out at exactly 20:
+the 20 rows share only 6 distinct ligand-receptor pairs between them (hence 6
+rows) and 19 distinct cell-pairs (hence 38 columns, two per cell-pair).
+
+:::{figure} ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_top20_narrow.png
+:alt: Bubble plot of the top 20 differential pairs, selected cell-pairs only
+:width: 100%
+:target: ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_top20_narrow.pdf
+
+`Bubble_comparison_LowvsHigh_top20_narrow.png`
+:::
+
+`Bubble_comparison_LowvsHigh_top20.png` is the same 6 ligand-receptor pairs,
+but its x axis adds every other cell-pair where they are also significant. That
+is what to open when you want to see where else an interaction fires, and it is
+why the figure is 192 columns wide instead of 38.
+`Bubble_comparison_LowvsHigh_all.png` drops the top-20 cut and draws every
+significant pair. Both are too wide to read on this page; click a plot to open
+its PDF, where you can zoom in.
 
 :::{figure} ../_static/nb_m1_m3/Bubble_comparison_LowvsHigh_top20.png
 :alt: Bubble plot of the top 20 differential pairs

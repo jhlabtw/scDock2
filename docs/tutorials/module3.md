@@ -198,7 +198,7 @@ runs alone, or `<output_dir>/module3/` when module1 runs in the same command.
 ├── docking_by_protein/
 │   └── <gene>.csv            # the final results: a ranking table of the drugs
 │                             #   of each gene (drug, unidock_affinity_kcal_mol)
-└── module3_timing.txt
+└── module3_timing.txt        # the GPU, CPU cores and RAM; each step's time and peak memory
 ```
 
 The file names in `local_refined/` use the PubChem CID of the drug. The tables

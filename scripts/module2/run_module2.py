@@ -26,14 +26,15 @@ deliberately never imported into this process:
      run_module3.py and run_pipeline.py.
 
 Output of each step is wired into the next step's input automatically, and
-the wall-clock time of every step (plus the total) is reported at the end.
+the wall-clock time and peak memory of every step (plus the total) and the
+hardware are reported at the end, in `pipeline_timing.txt`.
 `run_full_pipeline()` is the importable entry point (also used by
 `run_pipeline.py` to chain this in with the other modules); `main()` just
 adds the CLI on top.
 
 The four scripts above keep their own plain-flag CLIs untouched — `--config`
 here only replaces *this* script's own flags (`tf_list_path`/`feathers_path`/
-`motif_path`/`species`/`processing`/`include_ambiguous`/`class_key`/
+`motif_path`/`species`/`seed`/`processing`/`include_ambiguous`/`class_key`/
 `key_tf_method`/`min_frac_active`/`min_frac_expressed`/`n_states`/`min_effect`/
 `top_n_tfs`), same as
 run_module0.py/run_module1.py/run_module3.py, so run_pipeline.py can pass
@@ -69,6 +70,8 @@ import time
 import yaml
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(SCRIPT_DIR))  # scripts/, for resource_monitor.py
+from resource_monitor import ResourceMonitor  # noqa: E402
 GRN_INFERENCE_SCRIPT = os.path.join(SCRIPT_DIR, "GRNinference.py")
 PROCESS_DATA_SCRIPT = os.path.join(SCRIPT_DIR, "processDataAddGRN.py")
 REGVELO_ANALYSIS_SCRIPT = os.path.join(SCRIPT_DIR, "RegVelo_analysis.py")
@@ -117,21 +120,26 @@ def format_duration(seconds):
     return f"{s:.1f}s"
 
 
-def run_step(name, cmd):
+def run_step(name, cmd, monitor=None, peaks=None, key=None):
     print(f"\n{'=' * 80}\n[{name}] Starting\n  Command: {' '.join(cmd)}\n{'=' * 80}")
-    start = time.perf_counter()
+    start = monitor.mark() if monitor else time.perf_counter()
     result = subprocess.run(cmd)
-    elapsed = time.perf_counter() - start
+    end = monitor.mark() if monitor else time.perf_counter()
+    elapsed = end - start
+    peak = ""
+    if monitor and peaks is not None:
+        peaks[key or name] = monitor.format_peak(start, end)
+        peak = f" ({peaks[key or name]})"
 
     if result.returncode != 0:
-        print(f"\n[{name}] FAILED after {format_duration(elapsed)} (exit code {result.returncode})")
+        print(f"\n[{name}] FAILED after {format_duration(elapsed)}{peak} (exit code {result.returncode})")
         # Raise rather than `sys.exit()`: this function is also called from
         # `run_pipeline.py` as a library call, where killing the whole
         # interpreter out from under the caller would be a surprise —
         # `main()` below is the one place that turns this into a process exit.
         raise RuntimeError(f"[{name}] failed with exit code {result.returncode}")
 
-    print(f"\n[{name}] Done in {format_duration(elapsed)}")
+    print(f"\n[{name}] Done in {format_duration(elapsed)}{peak}")
     return elapsed
 
 
@@ -166,6 +174,7 @@ def run_full_pipeline(
     n_states=None,
     min_effect=None,
     top_n_tfs=None,
+    seed=0,
     python=sys.executable,
 ):
     """Run GRNinference -> processDataAddGRN -> RegVelo_analysis
@@ -185,11 +194,14 @@ def run_full_pipeline(
     CellRank names the terminal states after class_key) or "out_degree"
     (top_n_tfs applies). None = KeyTFidentification.py's own defaults.
 
+    seed: GRNinference.py's random seed. None = random, printed in the log.
+
     Returns
     -------
     dict with `grn_parquet`, `processed_adata`, `output_adata`, `key_tf_table`,
     `key_tf_list` (output file paths; `key_tf_list` is None for out_degree) and
-    `timings`/`total_elapsed` (wall-clock seconds per step).
+    `timings`/`total_elapsed` (wall-clock seconds per step), `peaks` (peak
+    memory per step) and `hardware`.
     """
     if key_tf_method not in KEY_TF_METHODS:
         raise ValueError(f"key_tf_method must be one of {KEY_TF_METHODS}, got {key_tf_method!r}")
@@ -202,85 +214,97 @@ def run_full_pipeline(
     key_tf_dir = os.path.join(output_dir, "04_key_tf_identification")
 
     timings = {}
+    peaks = {}
+    monitor = ResourceMonitor().start()
+    print(f"Hardware: {monitor.hardware_summary()}")
     pipeline_start = time.perf_counter()
+    try:
+        # Step 1: GRN inference
+        timings["GRNinference"] = run_step(
+            "1/4 GRNinference",
+            [
+                python, GRN_INFERENCE_SCRIPT,
+                "--adata", adata,
+                "--tf_list_path", tf_list_path,
+                "--feathers_path", *feathers_path,
+                "--motif_path", motif_path,
+                "--species", species,
+                "--output_dir", grn_dir,
+                "--seed", "none" if seed is None else str(seed),
+            ],
+            monitor, peaks, "GRNinference",
+        )
+        grn_parquet = os.path.join(grn_dir, "regulon_mat_processed_all_regulons.parquet")
 
-    # Step 1: GRN inference
-    timings["GRNinference"] = run_step(
-        "1/4 GRNinference",
-        [
-            python, GRN_INFERENCE_SCRIPT,
-            "--adata", adata,
-            "--tf_list_path", tf_list_path,
-            "--feathers_path", *feathers_path,
-            "--motif_path", motif_path,
-            "--species", species,
-            "--output_dir", grn_dir,
-        ],
-    )
-    grn_parquet = os.path.join(grn_dir, "regulon_mat_processed_all_regulons.parquet")
+        # Step 2: process data and attach prior GRN
+        processing_flag = "--processing" if processing else "--no-processing"
+        include_ambiguous_flag = "--include-ambiguous" if include_ambiguous else "--no-include-ambiguous"
+        timings["processDataAddGRN"] = run_step(
+            "2/4 processDataAddGRN",
+            [
+                python, PROCESS_DATA_SCRIPT,
+                "--adata", adata_hvg,
+                "--grn", grn_parquet,
+                "--output_dir", velo_dir,
+                "--species", species,
+                processing_flag,
+                include_ambiguous_flag,
+            ],
+            monitor, peaks, "processDataAddGRN",
+        )
+        processed_adata = os.path.join(velo_dir, "adata_processed_velo.h5ad")
 
-    # Step 2: process data and attach prior GRN
-    processing_flag = "--processing" if processing else "--no-processing"
-    include_ambiguous_flag = "--include-ambiguous" if include_ambiguous else "--no-include-ambiguous"
-    timings["processDataAddGRN"] = run_step(
-        "2/4 processDataAddGRN",
-        [
-            python, PROCESS_DATA_SCRIPT,
-            "--adata", adata_hvg,
-            "--grn", grn_parquet,
-            "--output_dir", velo_dir,
-            "--species", species,
-            processing_flag,
-            include_ambiguous_flag,
-        ],
-    )
-    processed_adata = os.path.join(velo_dir, "adata_processed_velo.h5ad")
+        # Step 3: RegVelo analysis
+        timings["RegVelo_analysis"] = run_step(
+            "3/4 RegVelo_analysis",
+            [
+                python, REGVELO_ANALYSIS_SCRIPT,
+                "--input", processed_adata,
+                "--output_dir", regvelo_dir,
+                "--class_key", class_key,
+            ],
+            monitor, peaks, "RegVelo_analysis",
+        )
+        output_adata = os.path.join(regvelo_dir, "adata_regvelo_output.h5ad")
+        # RegVelo_analysis.py's own MODEL_NAME
+        regvelo_model = os.path.join(regvelo_dir, "regvelo_model")
 
-    # Step 3: RegVelo analysis
-    timings["RegVelo_analysis"] = run_step(
-        "3/4 RegVelo_analysis",
-        [
-            python, REGVELO_ANALYSIS_SCRIPT,
-            "--input", processed_adata,
-            "--output_dir", regvelo_dir,
-            "--class_key", class_key,
-        ],
-    )
-    output_adata = os.path.join(regvelo_dir, "adata_regvelo_output.h5ad")
-    # RegVelo_analysis.py's own MODEL_NAME
-    regvelo_model = os.path.join(regvelo_dir, "regvelo_model")
-
-    # Step 4: key TF identification
-    key_tf_cmd = [python, KEY_TF_SCRIPT, "--method", key_tf_method, "--output_dir", key_tf_dir]
-    if key_tf_method == "regulon_activity":
-        # RegVelo's refined GRN, scored per cell on step 3's own adata/model
-        key_tf_cmd += ["--input", output_adata, "--model", regvelo_model]
-        if min_frac_active is not None:
-            key_tf_cmd += ["--min_frac_active", str(min_frac_active)]
-        if min_frac_expressed is not None:
-            key_tf_cmd += ["--min_frac_expressed", str(min_frac_expressed)]
-        key_tf_table = os.path.join(key_tf_dir, "key_TF_table_activity_global.csv")
-        key_tf_list = os.path.join(key_tf_dir, "TF_list_global.txt")
-    elif key_tf_method == "perturbation":
-        # knock-outs on step 3's own adata/model; terminal states named after class_key
-        key_tf_cmd += ["--input", output_adata, "--model", regvelo_model, "--label", class_key]
-        if n_states is not None:
-            key_tf_cmd += ["--n_states", str(n_states)]
-        if min_effect is not None:
-            key_tf_cmd += ["--min_effect", str(min_effect)]
-        key_tf_table = os.path.join(key_tf_dir, "key_TF_table_perturbation.csv")
-        key_tf_list = os.path.join(key_tf_dir, "TF_list_perturbation.txt")
-    else:
-        # the prior GRN from step 1; raw `adata` because average expression is
-        # computed from raw counts
-        key_tf_cmd += ["--GRN", grn_parquet, "--adata", adata]
-        if top_n_tfs is not None:
-            key_tf_cmd += ["--top_n", str(top_n_tfs)]
-        key_tf_table = os.path.join(key_tf_dir, "key_TF_table.csv")
-        key_tf_list = None
-    timings["KeyTFidentification"] = run_step(f"4/4 KeyTFidentification ({key_tf_method})", key_tf_cmd)
-
-    total_elapsed = time.perf_counter() - pipeline_start
+        # Step 4: key TF identification
+        key_tf_cmd = [python, KEY_TF_SCRIPT, "--method", key_tf_method, "--output_dir", key_tf_dir]
+        if key_tf_method == "regulon_activity":
+            # RegVelo's refined GRN, scored per cell on step 3's own adata/model
+            key_tf_cmd += ["--input", output_adata, "--model", regvelo_model]
+            if min_frac_active is not None:
+                key_tf_cmd += ["--min_frac_active", str(min_frac_active)]
+            if min_frac_expressed is not None:
+                key_tf_cmd += ["--min_frac_expressed", str(min_frac_expressed)]
+            key_tf_table = os.path.join(key_tf_dir, "key_TF_table_activity_global.csv")
+            key_tf_list = os.path.join(key_tf_dir, "TF_list_global.txt")
+        elif key_tf_method == "perturbation":
+            # knock-outs on step 3's own adata/model; terminal states named after class_key
+            key_tf_cmd += ["--input", output_adata, "--model", regvelo_model, "--label", class_key]
+            if n_states is not None:
+                key_tf_cmd += ["--n_states", str(n_states)]
+            if min_effect is not None:
+                key_tf_cmd += ["--min_effect", str(min_effect)]
+            key_tf_table = os.path.join(key_tf_dir, "key_TF_table_perturbation.csv")
+            key_tf_list = os.path.join(key_tf_dir, "TF_list_perturbation.txt")
+        else:
+            # the prior GRN from step 1; raw `adata` because average expression is
+            # computed from raw counts
+            key_tf_cmd += ["--GRN", grn_parquet, "--adata", adata]
+            if top_n_tfs is not None:
+                key_tf_cmd += ["--top_n", str(top_n_tfs)]
+            key_tf_table = os.path.join(key_tf_dir, "key_TF_table.csv")
+            key_tf_list = None
+        timings["KeyTFidentification"] = run_step(
+            f"4/4 KeyTFidentification ({key_tf_method})", key_tf_cmd,
+            monitor, peaks, "KeyTFidentification",
+        )
+        total_elapsed = time.perf_counter() - pipeline_start
+        peaks["Total"] = monitor.format_peak(pipeline_start, monitor.mark())
+    finally:
+        monitor.stop()
 
     return {
         "grn_parquet": grn_parquet,
@@ -290,6 +314,8 @@ def run_full_pipeline(
         "key_tf_list": key_tf_list,
         "timings": timings,
         "total_elapsed": total_elapsed,
+        "peaks": peaks,
+        "hardware": monitor.hardware_summary(),
     }
 
 
@@ -318,6 +344,11 @@ def main():
         print(f"\nconfig error: `key_tf_method` must be one of {KEY_TF_METHODS}, got {key_tf_method!r}")
         sys.exit(1)
 
+    seed = config.get("seed", 0)
+    if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int) or seed < 0):
+        print(f"\nconfig error: `seed` must be a non-negative integer or null, got {seed!r}")
+        sys.exit(1)
+
     try:
         result = run_full_pipeline(
             adata=adata,
@@ -336,6 +367,7 @@ def main():
             n_states=config.get("n_states"),
             min_effect=config.get("min_effect"),
             top_n_tfs=config.get("top_n_tfs"),
+            seed=seed,
             python=args.python,
         )
     except RuntimeError as e:
@@ -344,6 +376,7 @@ def main():
 
     timings = result["timings"]
     total_elapsed = result["total_elapsed"]
+    peaks = result["peaks"]
 
     print(f"\n{'=' * 80}\nPipeline timing summary\n{'=' * 80}")
     for step_name, elapsed in timings.items():
@@ -352,9 +385,10 @@ def main():
 
     report_path = os.path.join(args.output_dir, "pipeline_timing.txt")
     with open(report_path, "w") as f:
+        f.write(f"Hardware: {result['hardware']}\n")
         for step_name, elapsed in timings.items():
-            f.write(f"{step_name}: {elapsed:.2f}s ({format_duration(elapsed)})\n")
-        f.write(f"Total: {total_elapsed:.2f}s ({format_duration(total_elapsed)})\n")
+            f.write(f"{step_name}: {elapsed:.2f}s ({format_duration(elapsed)}) | {peaks[step_name]}\n")
+        f.write(f"Total: {total_elapsed:.2f}s ({format_duration(total_elapsed)}) | {peaks['Total']}\n")
     print(f"\nTiming report saved to {report_path}")
 
     print(f"\nmodule2 done. Candidate TF table: {result['key_tf_table']}")
