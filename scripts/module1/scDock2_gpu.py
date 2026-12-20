@@ -1198,6 +1198,13 @@ if RUN_LIANA:
         _sgN = 20 if LIANA_TOP_N in (None, 0) else int(LIANA_TOP_N)
         _single_bubble(df, None, f"{OUT_DIR}/Bubble_singleGroup_all.pdf")
         _single_bubble(df, _sgN, f"{OUT_DIR}/Bubble_singleGroup_top{_sgN}.pdf")
+        # A narrow companion to the figure above, from the SAME top-N selection, exactly as
+        # in the two-group case. The wide one draws every cell-pair where a kept L-R is
+        # significant -- 6 L-R x 213 cell-pairs on the forebrain run -- which answers "where
+        # else does this interaction fire" but has to be scrolled. This one keeps the x axis
+        # to the cell-pairs the top-N rows were chosen at: the same 6 rows in 17 columns.
+        _single_bubble(df, _sgN, f"{OUT_DIR}/Bubble_singleGroup_top{_sgN}_narrow.pdf",
+                       x_scope="selected")
         _, _keys_sg, _sel_sg = select_top_single(df, _sgN)
         if len(_sel_sg):
             write_docking_inputs(_sel_sg, OUT_DIR, "singleGroup", _sgN, "magnitude_rank", True,

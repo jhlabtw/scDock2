@@ -309,7 +309,7 @@ _LABELS_SMALL = dict(xtick=6, ytick=7.5, axis=9, title=12, cbar=8, cbar_tick=7, 
 _LABELS_LARGE = dict(xtick=12, ytick=12, axis=13, title=14, cbar=11, cbar_tick=10, legend=10, xrot=45)
 
 
-def _bubble_grid(allv, x_order, y_order, title, path, labels=None):
+def _bubble_grid(allv, x_order, y_order, title, path, labels=None, seps=None):
         """Draw one comparison grid and write it.
 
         The body shared by the wide and narrow comparison bubbles, which differ only in
@@ -318,7 +318,11 @@ def _bubble_grid(allv, x_order, y_order, title, path, labels=None):
 
         allv needs columns xlab, ylab, -log10_magnitude_rank, -log10_specificity_rank.
         x_order and y_order give the axes, bottom-up and left-to-right. labels picks the
-        type scale, _LABELS_SMALL by default. Returns (ny, nx).
+        type scale, _LABELS_SMALL by default. seps gives the column indices to rule a
+        separator before, defaulting to every second column: that is where a cell-pair ends
+        in the two-group figures, where each cell-pair owns a Low and a High column. The
+        single-group figures pass the columns where the sender changes instead, since there
+        a column is one cell-pair. Returns (ny, nx).
         """
         from matplotlib.lines import Line2D
         fs = _LABELS_SMALL if labels is None else labels
@@ -343,7 +347,7 @@ def _bubble_grid(allv, x_order, y_order, title, path, labels=None):
         allv["s"] = s_min + sp_n * (s_max - s_min)
         sc = ax.scatter(allv["x"], allv["y"], s=allv["s"], c=allv["-log10_magnitude_rank"],
                         cmap="RdYlBu_r", alpha=0.95, edgecolors="none", zorder=3)
-        for i in range(2, nx, 2):                            # separator between cell-pairs
+        for i in (range(2, nx, 2) if seps is None else seps):
             ax.axvline(i - 0.5, color="#888888", linewidth=1.0, zorder=2)
         _rot = fs.get("xrot", 90)
         # A slanted label is anchored at its right end so it points at its own column;
@@ -434,60 +438,45 @@ def _comparison_bubble(rg1, rg2, g1, g2, top_n, comparison_type, path, x_scope="
         print(f"    [Run_LIANA] comparison bubble ({_scope}: {n_g2} {g2}-up + {n_g1} {g1}-up, {ny} LR x {nx} cols) -> {path}")
 
 
-def _single_bubble(df, top_n, path):
+def _single_bubble(df, top_n, path, x_scope="all"):
         # Single-group counterpart of _comparison_bubble, drawn in the same visual language:
         # y = L-R pair (strongest at top), x = sender -> receiver, colour = magnitude,
-        # dot size = specificity, vertical separators between senders.
+        # dot size = specificity, vertical separators where the sender changes.
         # top_n = None draws every significant cell-pair; an integer keeps the top N.
-        from matplotlib.lines import Line2D
+        #
+        # top_n counts CELL-PAIRS here too, so the y axis collapses rows that share an L-R:
+        # on the forebrain run the top 20 came to 6 L-R.
+        #
+        # x_scope works as it does in _comparison_bubble. "all" (the default, and what this
+        # figure has always done) draws every cell-pair where a kept L-R is significant --
+        # 213 of them for those 6 rows. "selected" holds the x axis to the cell-pairs the
+        # top-N rows were chosen at, and takes the larger type scale with it. A column is one
+        # cell-pair here, not two as in the two-group figure, so the wide version runs even
+        # further off the page than its counterpart does.
         LR = ["ligand_complex", "receptor_complex"]
+        if x_scope not in ("all", "selected"):
+            raise ValueError(f'x_scope must be "all" or "selected", got {x_scope!r}.')
         s, sel_keys, sel = select_top_single(df, top_n)
         if sel_keys.empty:
             print("    No significant interactions, skipping bubble."); return
         allv = s.merge(sel[LR], on=LR, how="inner").copy()
-        allv["cp"] = allv["source"] + " → " + allv["target"]
-        allv["ylab"] = allv["ligand_complex"] + " − " + allv["receptor_complex"]
-        sel["ylab"] = sel["ligand_complex"] + " − " + sel["receptor_complex"]
+        if x_scope == "selected":
+            allv = allv.merge(sel_keys[["source", "target"]].drop_duplicates(),
+                              on=["source", "target"], how="inner")
+        allv["cp"] = allv["source"] + " \u2192 " + allv["target"]
+        allv["ylab"] = allv["ligand_complex"] + " \u2212 " + allv["receptor_complex"]
+        allv["xlab"] = allv["cp"]
+        sel["ylab"] = sel["ligand_complex"] + " \u2212 " + sel["receptor_complex"]
         x_pairs = sorted(allv[["source", "cp"]].drop_duplicates().itertuples(index=False, name=None))
         x_order = [cp for _src, cp in x_pairs]
         x_src = [src for src, _cp in x_pairs]
         y_order = sel.sort_values("magnitude_rank", ascending=False)["ylab"].tolist()  # strongest at top
-        allv["x"] = allv["cp"].map({v: i for i, v in enumerate(x_order)})
-        allv["y"] = allv["ylab"].map({v: i for i, v in enumerate(y_order)})
-        allv = allv.dropna(subset=["x", "y"])
-        nx, ny = len(x_order), len(y_order)
-        cell = 0.34
-        fig, ax = plt.subplots(figsize=(nx * cell + 5.5, ny * cell + 2.2))
-        ax.set_xlim(-0.5, nx - 0.5); ax.set_ylim(-0.5, ny - 0.5); ax.set_aspect("equal")
-        ax.set_xticks(range(nx)); ax.set_yticks(range(ny))
-        ax.set_xticks([i - 0.5 for i in range(nx + 1)], minor=True)
-        ax.set_yticks([i - 0.5 for i in range(ny + 1)], minor=True)
-        ax.grid(True, which="minor", color="#dddddd", linewidth=0.6, zorder=0)
-        ax.grid(False, which="major"); ax.tick_params(which="minor", length=0)
-        d_max = cell * 72 * 0.82; s_max = d_max ** 2 * np.pi / 4; s_min = s_max * 0.10
-        spec = allv["-log10_specificity_rank"]
-        sp_n = (spec - spec.min()) / (spec.max() - spec.min() + 1e-9)
-        allv["s"] = s_min + sp_n * (s_max - s_min)
-        sc = ax.scatter(allv["x"], allv["y"], s=allv["s"], c=allv["-log10_magnitude_rank"],
-                        cmap="RdYlBu_r", alpha=0.95, edgecolors="none", zorder=3)
-        for i in range(1, nx):                               # separator between senders
-            if x_src[i] != x_src[i - 1]:
-                ax.axvline(i - 0.5, color="#888888", linewidth=1.0, zorder=2)
-        ax.set_xticklabels(x_order, rotation=90, fontsize=6)
-        ax.set_yticklabels(y_order, fontsize=7.5)
-        ax.set_xlabel(""); ax.set_ylabel("Ligand − Receptor", fontsize=9)
+        seps = [i for i in range(1, len(x_order)) if x_src[i] != x_src[i - 1]]
         _scope = "all significant cell-pairs" if top_n in (None, 0) else f"top {int(top_n)} cell-pairs"
-        ax.set_title(f"{CFG.LIANA_GROUPBY}  ({_scope})", fontsize=12, pad=8)
-        cb = plt.colorbar(sc, ax=ax, shrink=0.35, pad=0.01)
-        cb.set_label("-log10(magnitude_rank)", fontsize=8); cb.ax.tick_params(labelsize=7)
-        lv = np.linspace(spec.min(), spec.max(), 3)
-        ls = s_min + (lv - spec.min()) / (spec.max() - spec.min() + 1e-9) * (s_max - s_min)
-        handles = [Line2D([0], [0], marker="o", linestyle="", markersize=np.sqrt(v) * 0.9,
-                          markerfacecolor="#888888", markeredgecolor="none") for v in ls]
-        ax.legend(handles, [f"{v:.1f}" for v in lv], title="-log10(specificity)",
-                  loc="upper left", bbox_to_anchor=(1.02, 1.0), labelspacing=1.4,
-                  frameon=False, fontsize=7, title_fontsize=7)
-        savefig(fig, path); plt.close()
+        _xs = "" if x_scope == "all" else "  [selected cell-pairs only]"
+        ny, nx = _bubble_grid(allv, x_order, y_order, f"{CFG.LIANA_GROUPBY}  ({_scope}){_xs}", path,
+                              labels=_LABELS_SMALL if x_scope == "all" else _LABELS_LARGE,
+                              seps=seps)
         print(f"    [Run_LIANA] bubble ({_scope}: {ny} LR x {nx} cell-pairs) -> {path}")
 
 
