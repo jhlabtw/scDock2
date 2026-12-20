@@ -63,7 +63,7 @@ Optional:
 | `Run_LIANA_group_key` | The column of `obs` that holds the condition labels. Default `group`. |
 | `Run_LIANA_groups` | The two values of that column to compare, for example `["Normal", "Tumor"]`. The second is the group being tested, and the order sets the direction, see `Run_LIANA_comparison_type`. |
 | `Run_LIANA_comparison_type` | Which interactions to keep when you compare two conditions. `directional` keeps only the interactions that are stronger in the second group of `Run_LIANA_groups`. For example, with `["Normal", "Tumor"]` it keeps the ones stronger in `Tumor`, and to keep the ones stronger in `Normal` you swap the two names. `absolute` keeps the interactions that differ in either direction. The shipped config uses `directional`. |
-| `Run_LIANA_multigroup_top_n` | When you compare two conditions, the number of top interactions (cell-pair rows) kept, written to `top<N>_LR_multiGroup.csv`. It plays the role of `Run_LIANA_top_n` in a comparison, so it also sets which proteins go to `docking_protein_list.txt` and module3. Default `20`. |
+| `Run_LIANA_multigroup_top_n` | When you compare two conditions, the number of top interactions (cell-pair rows) kept, written to `top<N>_LR_multiGroup.csv`. It plays the role of `Run_LIANA_top_n` in a comparison, so it also sets which proteins go to `docking_protein_list.txt` and module3. `Bubble_comparison_<g1>vs<g2>_top<N>_narrow` is the same selection drawn with the x axis held to the cell-pairs those N rows were picked at, instead of every cell-pair where a kept ligand-receptor pair is significant. Default `20`. |
 
 This table lists only some of module1's settings. module1 has many more. To
 see all of them, with their types and defaults, open

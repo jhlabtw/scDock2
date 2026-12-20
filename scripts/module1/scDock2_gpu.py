@@ -1145,6 +1145,15 @@ if RUN_LIANA:
                                f"{OUT_DIR}/Bubble_comparison_{g1}vs{g2}_all.pdf")
             _comparison_bubble(results[g1], results[g2], g1, g2, _mgN, LIANA_COMPARISON,
                                f"{OUT_DIR}/Bubble_comparison_{g1}vs{g2}_top{_mgN}.pdf")
+            # A narrow companion to the figure above, from the SAME top-N selection. The wide
+            # one draws every cell-pair where a kept L-R is significant, which is what answers
+            # "where else does this interaction fire" and also what makes it wide: 8 L-R x 240
+            # columns on the neuroblastoma run. This one holds the x axis to the cell-pairs the
+            # top-N rows were actually selected at -- the same 8 rows in 38 columns. Both are
+            # written every run; neither replaces the other.
+            _comparison_bubble(results[g1], results[g2], g1, g2, _mgN, LIANA_COMPARISON,
+                               f"{OUT_DIR}/Bubble_comparison_{g1}vs{g2}_top{_mgN}_narrow.pdf",
+                               x_scope="selected")
             # Same selection the top-N bubble draws, so the proteins handed to docking are
             # exactly the ones the figure shows -- not a second ranking computed elsewhere.
             _, _keys_mg, _sel_mg = select_top_comparison(results[g1], results[g2], g1, g2,

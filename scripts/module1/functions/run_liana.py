@@ -292,33 +292,37 @@ def write_docking_inputs(sel, out_dir, tag, top_n, sort_col, ascending, lr_rows=
         return prot
 
 
-def _comparison_bubble(rg1, rg2, g1, g2, top_n, comparison_type, path):
-        # Combined cross-condition comparison (CellChat netVisual_bubble comparison style):
-        # one square grid with both groups' columns interleaved per cell-pair. The y-axis
-        # shows L-R pairs ranked by |between-group magnitude difference|, largest at top.
-        # top_n = None plots every significant pair (overview); an integer keeps the top N.
-        # comparison_type "absolute" shows both directions; "directional" keeps only the
-        # L-R pairs stronger in g2, the second entry of Run_LIANA_groups.
-        # Dot colour = magnitude strength, dot size = specificity.
+# Two type scales for the comparison bubbles. The wide figures keep the small one: with
+# 240-310 columns they are read zoomed in anyway, and bigger type only grows the file.
+# The narrow figure is meant to be read at a glance and has room for it -- at top_n = 20
+# it is at most 20 rows x 40 columns, and a column is a fixed 0.34in = 24.5pt wide however
+# many there are. Measured on a rendered 20 x 40 grid, adjacent labels first touch at 26pt
+# (25pt still clears by 1.3pt), and past 20pt a label stands taller than the largest dot
+# (0.82 x 24.5 = 20.1pt). 12pt leaves 13.4pt between neighbours, half the room available.
+# xrot is the x-label angle. Slanting reads better than upright, but what keeps slanted
+# labels apart is not the column width, it is the width across the text: cell x sin(angle),
+# so 24.5pt upright becomes 17.3pt at 45 degrees and 12.2pt at 30. At 12pt type, 45 still
+# clears by 5pt and 30 would touch, so 45 is as shallow as this can go without shrinking
+# the type again. The wide figures stay upright: at 240-310 columns the labels would run
+# far off the side of an already very wide figure.
+_LABELS_SMALL = dict(xtick=6, ytick=7.5, axis=9, title=12, cbar=8, cbar_tick=7, legend=7, xrot=90)
+_LABELS_LARGE = dict(xtick=12, ytick=12, axis=13, title=14, cbar=11, cbar_tick=10, legend=10, xrot=45)
+
+
+def _bubble_grid(allv, x_order, y_order, title, path, labels=None):
+        """Draw one comparison grid and write it.
+
+        The body shared by the wide and narrow comparison bubbles, which differ only in
+        what they put on the axes, so the marks, scales, separators and legends live here
+        and cannot drift apart between the figures of a single run.
+
+        allv needs columns xlab, ylab, -log10_magnitude_rank, -log10_specificity_rank.
+        x_order and y_order give the axes, bottom-up and left-to-right. labels picks the
+        type scale, _LABELS_SMALL by default. Returns (ny, nx).
+        """
         from matplotlib.lines import Line2D
-        LR = ["ligand_complex", "receptor_complex"]; KEY = ["source", "target"] + LR
-        cc, sel_keys, sel = select_top_comparison(rg1, rg2, g1, g2, top_n, comparison_type)
-        if sel_keys.empty:
-            print("    No differential interactions, skipping comparison bubble."); return
-        n_g2 = int((sel["signed"] > 0).sum()); n_g1 = int((sel["signed"] < 0).sum())
-        sigkeys = cc[KEY].drop_duplicates().merge(sel[LR], on=LR, how="inner")
-        def _vals(df, g):
-            v = df.merge(sigkeys, on=KEY, how="inner")[KEY + ["-log10_magnitude_rank", "-log10_specificity_rank"]].copy()
-            v["group"] = g; return v
-        allv = pd.concat([_vals(rg1, g1), _vals(rg2, g2)], ignore_index=True)
-        allv["cp"] = allv["source"] + " → " + allv["target"]
-        allv["ylab"] = allv["ligand_complex"] + " − " + allv["receptor_complex"]
-        cps = sorted(allv["cp"].unique())
-        x_order = [f"{cp} ({g})" for cp in cps for g in (g1, g2)]
-        sel["ylab"] = sel["ligand_complex"] + " − " + sel["receptor_complex"]
-        _y_on = "signed" if comparison_type == "directional" else "absd"
-        y_order = sel.sort_values(_y_on, ascending=True)["ylab"].tolist()      # largest difference at top
-        allv["xlab"] = allv["cp"] + " (" + allv["group"] + ")"
+        fs = _LABELS_SMALL if labels is None else labels
+        allv = allv.copy()
         allv["x"] = allv["xlab"].map({v: i for i, v in enumerate(x_order)})
         allv["y"] = allv["ylab"].map({v: i for i, v in enumerate(y_order)})
         allv = allv.dropna(subset=["x", "y"])
@@ -341,23 +345,91 @@ def _comparison_bubble(rg1, rg2, g1, g2, top_n, comparison_type, path):
                         cmap="RdYlBu_r", alpha=0.95, edgecolors="none", zorder=3)
         for i in range(2, nx, 2):                            # separator between cell-pairs
             ax.axvline(i - 0.5, color="#888888", linewidth=1.0, zorder=2)
-        ax.set_xticklabels(x_order, rotation=90, fontsize=6)
-        ax.set_yticklabels(y_order, fontsize=7.5)
-        ax.set_xlabel(""); ax.set_ylabel("Ligand − Receptor", fontsize=9)
-        _scope = "all significant cell-pairs" if top_n in (None, 0) else f"top {int(top_n)} differential cell-pairs"
-        _mg = f"  [stronger in {g2} only]" if comparison_type == "directional" else ""
-        ax.set_title(f"{g1} vs {g2}  ({_scope}){_mg}",
-                     fontsize=12, pad=8)
+        _rot = fs.get("xrot", 90)
+        # A slanted label is anchored at its right end so it points at its own column;
+        # upright ones keep matplotlib's default centring.
+        _kw = {} if _rot == 90 else dict(ha="right", rotation_mode="anchor")
+        ax.set_xticklabels(x_order, rotation=_rot, fontsize=fs["xtick"], **_kw)
+        ax.set_yticklabels(y_order, fontsize=fs["ytick"])
+        ax.set_xlabel(""); ax.set_ylabel("Ligand \u2212 Receptor", fontsize=fs["axis"])
+        ax.set_title(title, fontsize=fs["title"], pad=8)
         cb = plt.colorbar(sc, ax=ax, shrink=0.35, pad=0.01)
-        cb.set_label("-log10(magnitude_rank)", fontsize=8); cb.ax.tick_params(labelsize=7)
+        cb.set_label("-log10(magnitude_rank)", fontsize=fs["cbar"])
+        cb.ax.tick_params(labelsize=fs["cbar_tick"])
         lv = np.linspace(spec.min(), spec.max(), 3)
         ls = s_min + (lv - spec.min()) / (spec.max() - spec.min() + 1e-9) * (s_max - s_min)
         handles = [Line2D([0], [0], marker="o", linestyle="", markersize=np.sqrt(v) * 0.9,
                           markerfacecolor="#888888", markeredgecolor="none") for v in ls]
         ax.legend(handles, [f"{v:.1f}" for v in lv], title="-log10(specificity)",
                   loc="upper left", bbox_to_anchor=(1.02, 1.0), labelspacing=1.4,
-                  frameon=False, fontsize=7, title_fontsize=7)
+                  frameon=False, fontsize=fs["legend"], title_fontsize=fs["legend"])
         savefig(fig, path); plt.close()
+        return ny, nx
+
+
+def _bubble_axes(rg1, rg2, g1, g2, cc, sel, keep_cps):
+        """Build the plotting frame and the x axis for a comparison bubble.
+
+        cc is the eligible pool, sel the kept L-R rows. keep_cps = None draws every
+        cell-pair of cc where a kept L-R is significant; a list of (source, target) holds
+        the x axis to those cell-pairs. Every value available at the columns on screen is
+        drawn, not only the cell-pair that selected a row, so an L-R that is strong across
+        several kept cell-pairs reads as a band rather than a single dot.
+        """
+        LR = ["ligand_complex", "receptor_complex"]; KEY = ["source", "target"] + LR
+        sigkeys = cc[KEY].drop_duplicates().merge(sel[LR], on=LR, how="inner")
+        if keep_cps is not None:
+            sigkeys = sigkeys.merge(pd.DataFrame(keep_cps, columns=["source", "target"]),
+                                    on=["source", "target"], how="inner")
+        def _vals(df, g):
+            v = df.merge(sigkeys, on=KEY, how="inner")[KEY + ["-log10_magnitude_rank", "-log10_specificity_rank"]].copy()
+            v["group"] = g; return v
+        allv = pd.concat([_vals(rg1, g1), _vals(rg2, g2)], ignore_index=True)
+        allv["cp"] = allv["source"] + " \u2192 " + allv["target"]
+        allv["ylab"] = allv["ligand_complex"] + " \u2212 " + allv["receptor_complex"]
+        allv["xlab"] = allv["cp"] + " (" + allv["group"] + ")"
+        x_order = [f"{cp} ({g})" for cp in sorted(allv["cp"].unique()) for g in (g1, g2)]
+        return allv, x_order
+
+
+def _comparison_bubble(rg1, rg2, g1, g2, top_n, comparison_type, path, x_scope="all"):
+        # Combined cross-condition comparison (CellChat netVisual_bubble comparison style):
+        # one square grid with both groups' columns interleaved per cell-pair. The y-axis
+        # shows L-R pairs ranked by |between-group magnitude difference|, largest at top.
+        # top_n = None plots every significant pair (overview); an integer keeps the top N.
+        # comparison_type "absolute" shows both directions; "directional" keeps only the
+        # L-R pairs stronger in g2, the second entry of Run_LIANA_groups.
+        # Dot colour = magnitude strength, dot size = specificity.
+        #
+        # top_n counts CELL-PAIRS, so neither axis comes out at exactly N. The y axis
+        # collapses rows that share an L-R (20 cell-pairs came to 8 L-R on the
+        # neuroblastoma run, VIM-CD44 alone accounting for 8 of them) and the x axis
+        # collapses rows that share a cell-pair (those 20 came to 19, because Unknown ->
+        # NK cell was picked for both B2M-KLRD1 and B2M-KLRC1).
+        #
+        # x_scope "all" (the default, and what the figure has always done) draws every
+        # cell-pair where a kept L-R is significant: that is what answers "where else does
+        # this interaction fire", and it is also what makes the figure wide -- 240 columns
+        # for those 8 L-R. "selected" holds the x axis to the cell-pairs the top-N rows were
+        # actually chosen at, 38 columns for the same 8 rows. "selected" also gets the larger
+        # type scale, because at that size the labels fit.
+        if x_scope not in ("all", "selected"):
+            raise ValueError(f'x_scope must be "all" or "selected", got {x_scope!r}.')
+        cc, sel_keys, sel = select_top_comparison(rg1, rg2, g1, g2, top_n, comparison_type)
+        if sel_keys.empty:
+            print("    No differential interactions, skipping comparison bubble."); return
+        n_g2 = int((sel["signed"] > 0).sum()); n_g1 = int((sel["signed"] < 0).sum())
+        keep_cps = (None if x_scope == "all"
+                    else sorted(set(zip(sel_keys["source"], sel_keys["target"]))))
+        allv, x_order = _bubble_axes(rg1, rg2, g1, g2, cc, sel, keep_cps)
+        sel["ylab"] = sel["ligand_complex"] + " \u2212 " + sel["receptor_complex"]
+        _y_on = "signed" if comparison_type == "directional" else "absd"
+        y_order = sel.sort_values(_y_on, ascending=True)["ylab"].tolist()      # largest difference at top
+        _scope = "all significant cell-pairs" if top_n in (None, 0) else f"top {int(top_n)} differential cell-pairs"
+        _mg = f"  [stronger in {g2} only]" if comparison_type == "directional" else ""
+        _xs = "" if x_scope == "all" else "  [selected cell-pairs only]"
+        ny, nx = _bubble_grid(allv, x_order, y_order, f"{g1} vs {g2}  ({_scope}){_mg}{_xs}", path,
+                              labels=_LABELS_SMALL if x_scope == "all" else _LABELS_LARGE)
         _scope = "all" if top_n in (None, 0) else f"top {int(top_n)}"
         print(f"    [Run_LIANA] comparison bubble ({_scope}: {n_g2} {g2}-up + {n_g1} {g1}-up, {ny} LR x {nx} cols) -> {path}")
 
