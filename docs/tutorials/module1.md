@@ -77,7 +77,7 @@ Its `tissueType` column lists the tissue names you can give to
 `Markers_Annotation_tissue_type`. You can also add your own tissue, cell types
 and markers to it.
 
-**What is in the database now.** It has 741 cell types for 36 tissues. The
+**What is in the database now.** It has 740 cell types for 36 tissues. The
 `source` column of each row says where it came from:
 
 | Source | Tissues |

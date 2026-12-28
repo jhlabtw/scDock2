@@ -34,9 +34,12 @@ be run on its own, or chained in one command with `run_pipeline.py`:
   [Module 1 Tutorial](tutorials/module1.md).
 - **module2 — RNA velocity and GRN.** Infers a gene regulatory network
   (GRN) with [flashSCENIC](https://github.com/haozhu233/flashscenic), trains RegVelo for GRN-informed RNA velocity, and
-  identifies key transcription factors from the activity of their regulons
-  in the GRN RegVelo learned (`TF_list_global.txt`). It uses module1's clustering result and needs the
-  spliced/unspliced layer from module0. See the
+  identifies key transcription factors (TFs). By default it finds them from
+  the activity of their regulons in the GRN RegVelo learned
+  (`TF_list_global.txt`). With `key_tf_method: perturbation`, it instead
+  knocks out each TF in RegVelo's model and measures how the cells' fates
+  change (`TF_list_perturbation.txt`). It uses module1's clustering result
+  and needs the spliced/unspliced layer from module0. See the
   [Module 2 Tutorial](tutorials/module2.md).
 - **module3 — molecular docking.** For each candidate protein from
   module1's LIANA output, downloads a receptor structure, runs a coarse
